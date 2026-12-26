@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 — Private hosting
+
+- Connect the private GitHub repository to Vercel. Require sign-in on the production address and branch previews.
+- Document the stable address and automatic updates from main.
+
 ## 0.3.1 — Endysa
 
 - Rename the app, site icon and exported looks. Keep saved wardrobes at the original address.

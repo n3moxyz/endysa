@@ -88,6 +88,7 @@ See [third-party notices](THIRD_PARTY.md) for the model sources and licenses.
 
 ## Hosted preview
 
-Use a Vercel preview with Vercel Authentication enabled. Keep production deployments off until launch.
+Open [Endysa](https://endysa.vercel.app) with your authorized Vercel account.
+Vercel deploys updates from the main branch. Keep Vercel Authentication on for every deployment, including the production address.
 The build fetches the pinned models. Personal photos and wardrobe data stay in the browser.
 Use the same preview URL each time. A new hostname has a separate wardrobe, even on the same device.

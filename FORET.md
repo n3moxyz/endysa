@@ -74,4 +74,5 @@ Only new wardrobes start with the tailored collection. The original image paths 
 Keep the original IndexedDB name on the private preview. Browser storage belongs to each origin.
 The Vercel build prepares the scanner and mirror from pinned sources. Only converted mirror shards and the index enter dist.
 The Vercel function in api/import.mjs shares the local URL checks. Its request body can arrive as parsed JSON.
-Keep Vercel Authentication on and use a preview deployment. The app has no accounts.
+Vercel builds the private GitHub repository on each push to main. The production address hosts the private preview.
+Require Vercel Authentication for all deployments. The app has no accounts of its own.
