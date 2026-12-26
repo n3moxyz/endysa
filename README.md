@@ -1,6 +1,6 @@
-# Pairly
+# Endysa
 
-Pairly helps you answer “Which skirt goes with this top?” using clothes you already own.
+Endysa helps you answer “Which skirt goes with this top?” using clothes you already own.
 
 ## Try the fitting room
 
@@ -34,7 +34,7 @@ Only the name, photo and category are essential. The starting currency is SGD.
 The first personal scan downloads about 84 MB of software and model data. Use Wi-Fi for the first scan.
 If the scan misses a piece, choose **Cut out another piece**. You can also cut out a piece by hand if the scan fails.
 When a shop photo shows someone wearing your purchase, use **Find pieces** and pick the garment.
-Pairly keeps the shop details when you apply the cutout.
+Endysa keeps the shop details when you apply the cutout.
 
 ## Try the virtual mirror
 
@@ -63,7 +63,7 @@ This preview stores the closet and saved outfits in this browser's IndexedDB for
 Other browsers and devices have separate closets. Clearing site data or leaving private browsing can erase your work.
 Use sample items for testing. This version has no backup or account sync.
 
-Personal photos stay in the browser. Pairly keeps a mirror photo in this tab until you remove it or reload.
+Personal photos stay in the browser. Endysa keeps a mirror photo in this tab until you remove it or reload.
 Saving an outfit saves the item choices. It does not save a mirror portrait or a rendered photo.
 The outfit scanner saves only selected cutouts. Check their edges before saving.
 The regular **Photo** editor saves the image you approve, including its background unless you remove it.
@@ -85,3 +85,9 @@ After preparing the detailed model, use `npm run test:mirror` on a compatible co
 Use `npm start` to serve the build on loopback port 5299.
 Keep the preview private. It has no application login.
 See [third-party notices](THIRD_PARTY.md) for the model sources and licenses.
+
+## Hosted preview
+
+Use a Vercel preview with Vercel Authentication enabled. Keep production deployments off until launch.
+The build fetches the pinned models. Personal photos and wardrobe data stay in the browser.
+Use the same preview URL each time. A new hostname has a separate wardrobe, even on the same device.

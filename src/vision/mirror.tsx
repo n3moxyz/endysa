@@ -220,7 +220,7 @@ export function Mirror({
       }
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
-      link.download = "Pairly-look.png";
+      link.download = "Endysa-look.png";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     }, "image/png");

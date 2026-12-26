@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [
     react(),
     {
-      name: "pairly",
+      name: "endysa",
       configureServer(server) {
         server.middlewares.use("/api/import", importProduct);
         server.middlewares.use((req, res, next) =>

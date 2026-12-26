@@ -42,7 +42,7 @@ async function download(url, signal, hops = 0) {
         lookup: (_host, _opts, cb) => cb(null, address, 4),
         headers: {
           "User-Agent":
-            "Pairly/" + manifest.version + " (wardrobe product preview)",
+            "Endysa/" + manifest.version + " (wardrobe product preview)",
           Accept: "text/html,image/webp,image/jpeg,image/png,image/avif",
         },
       },
@@ -251,7 +251,7 @@ export async function importProduct(req, res) {
   if (
     req.method !== "POST" ||
     req.headers["content-type"] !== "application/json" ||
-    req.headers["x-pairly"] !== "1" ||
+    req.headers["x-endysa"] !== "1" ||
     active >= 4
   ) {
     res.writeHead(400).end();
@@ -259,13 +259,20 @@ export async function importProduct(req, res) {
   }
   active++;
   try {
-    let raw = "";
-    for await (const part of req) {
-      raw += part;
-      if (raw.length > 8192) throw Error();
+    // Vercel may already have parsed the JSON. Local Node requests are streams.
+    let input = req.body;
+    if (input === undefined) {
+      let raw = "";
+      for await (const part of req) {
+        raw += part;
+        if (raw.length > 8192) throw Error();
+      }
+      input = JSON.parse(raw);
+    } else if (JSON.stringify(input).length > 8192) {
+      throw Error();
     }
     const result = await download(
-      publicURL(JSON.parse(raw).url),
+      publicURL(input.url),
       AbortSignal.timeout(12000),
     );
     if (result.html) {

@@ -9,3 +9,5 @@ test-results
 public/*.onnx
 .models/
 playwright-report/
+
+.vercel/

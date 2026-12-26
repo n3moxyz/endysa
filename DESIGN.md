@@ -1,4 +1,4 @@
-# Pairly
+# Endysa
 
 Use a warm ivory page (#fdfcf9), dark espresso ink (#28231e), muted stone text (#70685e) and sand rules (#ded9d0).
 Set photographic garments on warm limestone (#eeeae3). Let the fabric and cut carry the color.

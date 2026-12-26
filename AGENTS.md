@@ -1,4 +1,4 @@
-# Pairly
+# Endysa
 
 ## First Run
 

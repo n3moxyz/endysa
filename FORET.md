@@ -1,4 +1,4 @@
-# How Pairly works
+# How Endysa works
 
 ## Product choices
 
@@ -68,3 +68,10 @@ Use a fresh browser profile for testing so the owner's wardrobe stays intact.
 ## Sample collections
 
 Only new wardrobes start with the tailored collection. The original image paths remain available because stored items and outfits reference them.
+
+## Endysa previews
+
+Keep the original IndexedDB name on the private preview. Browser storage belongs to each origin.
+The Vercel build prepares the scanner and mirror from pinned sources. Only converted mirror shards and the index enter dist.
+The Vercel function in api/import.mjs shares the local URL checks. Its request body can arrive as parsed JSON.
+Keep Vercel Authentication on and use a preview deployment. The app has no accounts.

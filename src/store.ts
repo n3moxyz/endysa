@@ -1,6 +1,7 @@
 import { initial, type Closet } from "./model";
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
+    // Keep the original database name so existing wardrobes survive the rebrand.
     const req = indexedDB.open("pairly", 1);
     req.onupgradeneeded = () => req.result.createObjectStore("wardrobe");
     req.onsuccess = () => resolve(req.result);

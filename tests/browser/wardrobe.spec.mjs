@@ -36,6 +36,16 @@ async function stored(page) {
   );
 }
 
+test("Endysa keeps its name across navigation", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle("Endysa · Fitting room");
+  await go(page, "Wardrobe");
+  await expect(page).toHaveTitle("Endysa · Wardrobe");
+  await page.locator(".logo").tap();
+  await expect(page.locator(".logo")).toHaveText("Endysa");
+  await expect(page).toHaveTitle("Endysa · Fitting room");
+});
+
 test("a personal photo yields four independent cutouts and one saved outfit", async ({
   page,
   baseURL,

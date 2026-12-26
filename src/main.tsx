@@ -271,7 +271,7 @@ function App({ data }: { data: Closet }) {
     toastTimer.current = window.setTimeout(() => setNotice(""), 2600);
   }
   useEffect(() => {
-    document.title = "Pairly · " + page;
+    document.title = "Endysa · " + page;
   }, [page]);
   async function commit(next: Closet) {
     if (busy.current) return false;
@@ -608,7 +608,7 @@ function App({ data }: { data: Closet }) {
       <header>
         <div className="bar">
           <button className="logo" onClick={() => navigate(pages[0])}>
-            Pairly
+            Endysa
           </button>
           <nav>
             {pages.map((p) => (

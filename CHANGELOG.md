@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 — Endysa
+
+- Rename the app, site icon and exported looks. Keep saved wardrobes at the original address.
+- Support protected Vercel previews with product import, photo scanning and the virtual mirror.
+
 ## 0.3.0 — Outfit photos and virtual mirror
 
 - Extract individual pieces from photos you already have. Check the cutouts before saving the outfit.

@@ -6,7 +6,7 @@ export default defineConfig({
   workers: 1,
   use: {
     baseURL,
-    channel: process.env.PAIRLY_BROWSER || "chrome",
+    channel: process.env.ENDYSA_BROWSER || "chrome",
     reducedMotion: "reduce",
     screenshot: "only-on-failure",
   },
@@ -28,7 +28,7 @@ export default defineConfig({
   ],
   webServer: {
     command: "npm start",
-    env: { PAIRLY_PORT: "5398" },
+    env: { ENDYSA_PORT: "5398" },
     url: baseURL,
   },
 });

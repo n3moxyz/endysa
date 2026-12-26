@@ -15,7 +15,7 @@ export const fallback =
 async function request(url: string, signal: AbortSignal) {
   const response = await fetch("/api/import", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Pairly": "1" },
+    headers: { "Content-Type": "application/json", "X-Endysa": "1" },
     body: JSON.stringify({ url }),
     signal,
   });

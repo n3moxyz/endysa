@@ -53,9 +53,9 @@ createServer(async (req, res) => {
   } catch {
     if (!res.headersSent && !res.destroyed) res.writeHead(404).end();
   }
-}).listen(Number(process.env.PAIRLY_PORT || 5299), "127.0.0.1", () =>
+}).listen(Number(process.env.ENDYSA_PORT || 5299), "127.0.0.1", () =>
   console.log(
-    "Pairly preview listening on port",
-    process.env.PAIRLY_PORT || 5299,
+    "Endysa preview listening on port",
+    process.env.ENDYSA_PORT || 5299,
   ),
 );
