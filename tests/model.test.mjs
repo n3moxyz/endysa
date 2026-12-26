@@ -12,19 +12,25 @@ import {
 import { cutout } from "../src/photos.ts";
 import { publicURL, allowed, parseProduct } from "../import.mjs";
 const items = initial.items;
-test("white tops and skirts match separately, including stripes", () => {
+test("white tops and skirts match separately", () => {
   const tops = items.filter((i) =>
     matches(i, { ...clear, q: "  WhIte   Tops " }),
   );
   assert.deepEqual(
     tops.map((i) => i.name),
-    ["Puff sleeve blouse", "Striped tee", "Ribbed tank"],
+    ["Draped silk blouse", "Cotton shirt"],
   );
   const skirts = items.filter((i) => matches(i, { ...clear, q: "skirts" }));
   assert.equal(skirts.length, 5);
   assert.ok(skirts.every((i) => slot(i.category) === "bottom"));
   assert.equal(nextId(skirts, skirts.at(-1).id, 1), skirts[0].id);
   assert.equal(nextId(tops, tops[0].id, -1), tops.at(-1).id);
+  assert.ok(
+    matches(
+      { ...items[0], color: "Red & white" },
+      { ...clear, q: "white tops" },
+    ),
+  );
   assert.equal(nextId(tops, "unrelated", 1), tops[0].id);
   assert.equal(guessCategory("Linen midi skirt"), "Skirt");
 });
@@ -98,4 +104,36 @@ test("extracts retailer product data, normalizes, deduplicates and rejects unsui
   );
   assert.equal(fallback.name, "Skirt & belt");
   assert.deepEqual(fallback.images, ["https://shop.example/x.webp"]);
+});
+test("collects repeated gallery entries and skips duplicates and non-HTTPS links", () => {
+  const html =
+    '<meta property="og:image" content="/one.jpg"><meta property="og:image" content="/two.jpg"><meta name="twitter:image" content="/one.jpg"><meta property="og:image" content="http://store.example/no.jpg"><link rel="image_src" href="/three.jpg">';
+  assert.deepEqual(parseProduct(html, "https://store.example/").images, [
+    "https://store.example/one.jpg",
+    "https://store.example/two.jpg",
+    "https://store.example/three.jpg",
+  ]);
+});
+test("uses the linked product variant, including a group photo and shared brand", () => {
+  const group = {
+    "@type": "ProductGroup",
+    name: "Linen waistcoat",
+    brand: { name: "Test" },
+    image: "/detail.jpg",
+    hasVariant: [
+      { url: "/blue", image: "/blue.jpg" },
+      { url: "/cream", image: [{ contentUrl: "/cream.jpg" }], color: "Cream" },
+    ],
+  };
+  const page = parseProduct(
+    '<script type="application/ld+json">' + JSON.stringify(group) + "</script>",
+    "https://store.example/cream",
+  );
+  assert.equal(page.brand, "Test");
+  assert.equal(page.color, "Cream");
+  assert.deepEqual(page.images, [
+    "https://store.example/cream.jpg",
+    "https://store.example/detail.jpg",
+  ]);
+  assert.equal(guessCategory(page.name), "Vest");
 });

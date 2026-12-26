@@ -1,9 +1,11 @@
 # Pairly
 
-A fitting room beside an open closet. On a phone, the closet sits below the outfit.
-Keep the two garments together on one blush sheet. Place arrows beside each piece.
-Use hand-drawn details to mark the two independent rows. Keep controls clear of the fabric.
+Use a warm ivory page (#fdfcf9), dark espresso ink (#28231e), muted stone text (#70685e) and sand rules (#ded9d0).
+Set photographic garments on warm limestone (#eeeae3). Let the fabric and cut carry the color.
+Use Bodoni Moda for the wordmark and headings. Use DM Sans for names, prices and controls.
+Keep tracking wide on small labels only. Use thin rules, square corners and a restrained bookmark for saving.
 
-Use paper #fffdfa, blush #fae9e7, wine #8b2944, ink #312329, secondary #72666a and porcelain #f7f5f2.
-Set headings and the wordmark in Fraunces. Use DM Sans for controls and Caveat for handwritten labels.
-Use an 8px spacing scale, 44px tap targets and a visible focus ring. Respect reduced motion.
+On desktop the fitting room sits beside the wardrobe. Use generous margins and align controls along the edges.
+On phones keep the complete outfit within reach above the wardrobe. Give arrows a 44px target.
+Treat the editor as a contact sheet beside an item record. Stack the photo choices above the record on phones.
+Keep the active photo distinct with a visible check. Respect reduced motion and keyboard focus.

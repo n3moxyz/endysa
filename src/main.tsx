@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Plus,
-  Heart,
+  Bookmark,
   Search,
   Check,
   Shuffle,
@@ -12,7 +12,6 @@ import {
   ChevronRight,
   SlidersHorizontal,
   Shirt,
-  LayoutGrid,
   X,
   Ellipsis,
   Pencil,
@@ -37,13 +36,13 @@ import { read, write } from "./store";
 import { Editor } from "./editor";
 import "./style.css";
 
-type Page = "Fitting room" | "My closet" | "Saved outfits";
+type Page = "Fitting room" | "Wardrobe" | "Saved outfits";
 type Modal =
   | { kind: "edit"; item?: Item; row?: Slot }
   | { kind: "detail" | "delete"; item: Item }
   | { kind: "filters" | "options" | "expanded" }
   | { kind: "unsave"; look: Look };
-const pages = ["Fitting room", "My closet", "Saved outfits"] as const;
+const pages = ["Fitting room", "Wardrobe", "Saved outfits"] as const;
 const slots = ["top", "bottom"] as const;
 const same = (a: Look, b: Look) => a.top === b.top && a.bottom === b.bottom;
 
@@ -68,7 +67,13 @@ function Dialog({
   }, []);
   return (
     <dialog
-      className={wide ? "expanded" : ""}
+      className={
+        wide
+          ? "expanded"
+          : title === "Add item" || title === "Edit item"
+            ? "editing"
+            : ""
+      }
       ref={ref}
       onCancel={close}
       aria-label={title}
@@ -88,40 +93,6 @@ function Dialog({
         {children}
       </div>
     </dialog>
-  );
-}
-function Note({ side }: { side: Slot }) {
-  return (
-    <div className={"note " + side} aria-hidden="true">
-      {title(side)}
-      <svg
-        viewBox="0 0 64 42"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M4 3Q7 34 58 31m-10-8 11 8-12 8" />
-      </svg>
-    </div>
-  );
-}
-function Stars() {
-  return (
-    <svg
-      className="stars"
-      viewBox="0 0 58 64"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinejoin="round"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M23 11Q24 31 40 32Q24 33 23 53Q21 33 6 32Q22 31 23 11ZM43 2Q44 12 51 13Q44 14 43 24Q42 14 35 13Q42 12 43 2Z" />
-      <path d="M45 41v13m-6-7h12" />
-    </svg>
   );
 }
 function Piece({
@@ -196,7 +167,6 @@ function Piece({
       >
         <ChevronRight />
       </button>
-      <Note side={row} />
     </section>
   );
 }
@@ -424,7 +394,7 @@ function App({ data }: { data: Closet }) {
         choose({ ...look, [slot(item.category)]: item.id });
         navigate(pages[0]);
       }
-      toast(prev ? "Changes saved" : "Added to your closet");
+      toast(prev ? "Changes saved" : "Added to your wardrobe");
     }
   }
   async function remove(item: Item) {
@@ -447,10 +417,7 @@ function App({ data }: { data: Closet }) {
     return (
       <div className="board">
         <div className="boardHead">
-          <button className="shuffle" onClick={randomize}>
-            <Shuffle />
-            Shuffle
-          </button>
+          {!restricted && <span className="eyebrow">Current look</span>}
           {restricted && (
             <button
               className="reset"
@@ -477,7 +444,6 @@ function App({ data }: { data: Closet }) {
           </button>
         </div>
         <div className="outfit">
-          <Stars />
           {slots.map((s) => (
             <Piece
               key={s}
@@ -494,13 +460,16 @@ function App({ data }: { data: Closet }) {
           ))}
         </div>
         <div className="boardFoot">
+          <button className="shuffle" onClick={randomize}>
+            <Shuffle /> Shuffle
+          </button>
           <button
             className="solid save"
             disabled={!look.top || !look.bottom}
             aria-pressed={saved}
             onClick={() => toggle(look)}
           >
-            <Heart fill={saved ? "currentColor" : "none"} />
+            <Bookmark fill={saved ? "currentColor" : "none"} />
             {saved ? "Outfit saved" : "Save outfit"}
           </button>
         </div>
@@ -529,17 +498,15 @@ function App({ data }: { data: Closet }) {
       <header>
         <div className="bar">
           <button className="logo" onClick={() => navigate(pages[0])}>
-            <img src="/bow.svg" alt="" />
             Pairly
           </button>
           <nav>
-            {pages.map((p, i) => (
+            {pages.map((p) => (
               <button
                 key={p}
                 aria-current={page === p ? "page" : undefined}
                 onClick={() => navigate(p)}
               >
-                {[<Shirt />, <LayoutGrid />, <Heart />][i]}
                 {p}
               </button>
             ))}
@@ -555,13 +522,13 @@ function App({ data }: { data: Closet }) {
         {studio || library ? (
           <section className="closet">
             <div className="heading">
-              <h1>My closet</h1>
+              <h1>{library ? "Wardrobe" : "My wardrobe"}</h1>
               <span>
                 {items.length} {items.length === 1 ? "item" : "items"}
               </span>
               <button
                 className="circle more"
-                aria-label="Closet settings"
+                aria-label="Wardrobe settings"
                 onClick={() => setModal({ kind: "options" })}
               >
                 <Ellipsis />
@@ -571,8 +538,8 @@ function App({ data }: { data: Closet }) {
               <div className="search">
                 <Search />
                 <input
-                  aria-label="Search closet"
-                  placeholder="Search by item, color, or brand"
+                  aria-label="Search wardrobe"
+                  placeholder="Search by item, color or brand"
                   value={filter.q}
                   onChange={(e) => search({ ...filter, q: e.target.value })}
                 />
@@ -647,7 +614,7 @@ function App({ data }: { data: Closet }) {
               {!visible.length && (
                 <div className="empty">
                   <Shirt />
-                  <h2>{hasFilter ? "No matches" : "Your closet is empty"}</h2>
+                  <h2>{hasFilter ? "No matches" : "Your wardrobe is empty"}</h2>
                   <button
                     className="outline"
                     onClick={() => (hasFilter ? search(clear) : add())}
@@ -663,7 +630,7 @@ function App({ data }: { data: Closet }) {
             <h1>Saved outfits</h1>
             {!savedLooks.length ? (
               <div className="empty">
-                <Heart />
+                <Bookmark />
                 <h2>No outfits saved yet</h2>
                 <button className="solid" onClick={() => navigate(pages[0])}>
                   Try a combination
@@ -693,7 +660,7 @@ function App({ data }: { data: Closet }) {
                       className="circle unsave"
                       onClick={() => setModal({ kind: "unsave", look: l })}
                     >
-                      <Heart fill="currentColor" />
+                      <Bookmark fill="currentColor" />
                     </button>
                   </div>
                 ))}
@@ -715,8 +682,8 @@ function App({ data }: { data: Closet }) {
           title={
             {
               edit: item ? "Edit item" : "Add item",
-              options: "Closet settings",
-              filters: "Filter closet",
+              options: "Wardrobe settings",
+              filters: "Filter wardrobe",
               expanded: "Outfit preview",
               detail: "Item details",
               delete: "Delete item?",
@@ -802,7 +769,7 @@ function App({ data }: { data: Closet }) {
                     select(item);
                   }}
                 >
-                  Try on
+                  Style this piece
                 </button>
               </div>
             </>
@@ -825,7 +792,7 @@ function App({ data }: { data: Closet }) {
           )}
           {modal.kind === "unsave" && (
             <>
-              <p>Both pieces will stay in your closet.</p>
+              <p>Both pieces will stay in your wardrobe.</p>
               <div className="actions">
                 <button className="outline" onClick={close}>
                   Cancel
@@ -848,7 +815,7 @@ read()
     root.render(
       <div className="empty">
         <h2>Browser storage unavailable</h2>
-        <p>Allow site storage, then reload to open your closet.</p>
+        <p>Allow site storage, then reload to open your wardrobe.</p>
       </div>,
     ),
   );

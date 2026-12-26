@@ -10,13 +10,14 @@ Pairly helps you answer “Which skirt goes with this top?” using clothes you 
 4. Tap **Save outfit**. Reopen it from **Saved outfits**.
 5. Tap **All items** to reset both rows.
 
-The closet starts with 16 fictional items. Open the three dots beside **My closet** to hide them.
+A new wardrobe starts with 16 sample garments. Open the three dots beside **My wardrobe** to hide them.
 Tap a garment in the fitting room to see its details or edit it.
 
 ## Add clothes
 
-Choose **Add item**. Take a photo, upload one, or paste a public HTTPS product link.
-For shop links, choose a photo and check the price, currency, size and color. A shop may omit details or show a different variant.
+Choose **Add item**. Use **Photo** for clothes you have with you. On a phone, take a photo or choose one from your library.
+For online purchases, choose **Product link**. Paste the public HTTPS link to load the gallery. If you type the link, select **Import**.
+Choose a photo and check the price, currency, size and color. A shop may omit details or show a different variant.
 Drag to crop the photo. Use the white background option for plain catalog shots. Turn it off if it cuts into the fabric.
 Only the name, photo and category are essential. The starting currency is SGD.
 
@@ -27,7 +28,7 @@ Other browsers and devices have separate closets. Clearing site data or leaving 
 Use sample items for testing. This version has no backup or account sync.
 
 Camera and uploaded photos stay in the browser. Only product-link imports contact the preview server for shop data.
-The server fetches the URL and selected image without shop cookies. Use public product pages. Avoid private or signed links.
+The server fetches the page and up to ten gallery photos without shop cookies. Only the chosen photo enters the wardrobe. Use public product pages. Avoid private or signed links.
 Some stores block requests or only show models. Cropping cannot reconstruct hidden fabric.
 The fitting room compares flat lays. It cannot predict fit, scale, or drape on a person.
 

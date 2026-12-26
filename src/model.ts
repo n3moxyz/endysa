@@ -36,35 +36,35 @@ export type Closet = {
 export const slot = (category: Category): Slot =>
   categories.indexOf(category) < 7 ? "top" : "bottom";
 const catalog: [string, Category, string, string, string][] = [
-  ["Puff sleeve blouse", "Blouse", "White", "Sunday Club", "49"],
-  ["Tailored vest", "Vest", "Yellow", "Mallow", "59"],
-  ["Boat neck tank", "Tank", "Black", "Linea", "29"],
-  ["Striped tee", "T-shirt", "Red & white", "Studio Rue", "32"],
-  ["Cropped shirt", "Shirt", "Blue", "Sunday Club", "54"],
-  ["Ribbed tank", "Tank", "White", "Linea", "25"],
-  ["Knit cardigan", "Knit", "Pink", "Mallow", "65"],
-  ["Square neck cami", "Tank", "Red", "Studio Rue", "35"],
-  ["Denim mini skirt", "Skirt", "Blue", "Studio Rue", "55"],
-  ["Tiered maxi skirt", "Skirt", "Ivory", "Sunday Club", "72"],
-  ["Pleated mini skirt", "Skirt", "Black", "Linea", "49"],
-  ["Tailored shorts", "Shorts", "Beige", "Mallow", "45"],
-  ["Wide leg jeans", "Jeans", "Blue", "Studio Rue", "85"],
-  ["Satin midi skirt", "Skirt", "Red", "Mallow", "62"],
-  ["Wide leg pants", "Pants", "Grey", "Linea", "79"],
-  ["Gingham skirt", "Skirt", "Blue & white", "Sunday Club", "49"],
+  ["Linen waistcoat", "Vest", "Ivory", "Atelier Noa", "215"],
+  ["Ribbed knit top", "Knit", "Brown", "Forma", "135"],
+  ["Cotton poplin shirt", "Shirt", "Blue", "Maison Lune", "195"],
+  ["Draped silk blouse", "Blouse", "White", "Vela", "260"],
+  ["Bias-cut silk skirt", "Skirt", "Brown", "Vela", "320"],
+  ["Pleated trousers", "Pants", "Sand", "Atelier Noa", "250"],
+  ["Straight-leg jeans", "Jeans", "Indigo", "Studio Rue", "195"],
+  ["Column skirt", "Skirt", "Black", "Forma", "225"],
+  ["Cowl neck blouse", "Blouse", "Burgundy", "Maison Lune", "175"],
+  ["Cashmere cardigan", "Knit", "Camel", "Studio Rue", "350"],
+  ["Cotton shirt", "Shirt", "White", "Forma", "140"],
+  ["Square neck tank", "Tank", "Black", "Atelier Noa", "110"],
+  ["Wool trousers", "Pants", "Charcoal", "Forma", "270"],
+  ["Linen midi skirt", "Skirt", "White", "Vela", "190"],
+  ["Pencil skirt", "Skirt", "Taupe", "Maison Lune", "240"],
+  ["Silk wrap skirt", "Skirt", "Olive", "Studio Rue", "285"],
 ];
 export const initial: Closet = {
-  items: [0, 4, 2, 8, 9, 11, 6, 3, 1, 12, 10, 13, 5, 7, 14, 15].map((i) => {
+  items: [0, 2, 11, 5, 4, 6, 8, 9, 3, 7, 13, 12, 1, 10, 14, 15].map((i) => {
     const [name, category, color, brand, price] = catalog[i];
     return {
-      id: "sample-" + i,
+      id: "studio-" + i,
       name,
       category,
       color,
       brand,
       price,
       currency: "SGD",
-      photo: "/pieces/" + i + ".webp",
+      photo: "/pieces/studio-" + i + ".webp",
       size: category === "Jeans" ? "27" : "S",
       sample: true,
     };
@@ -130,10 +130,12 @@ export function guessCategory(name: string): Category {
   const lower = name.toLowerCase();
   return (
     categories.find((c) => lower.includes(c.toLowerCase())) ??
-    (/trouser/.test(lower)
-      ? "Pants"
-      : /cami/.test(lower)
-        ? "Tank"
-        : "Other top")
+    (/waistcoat/.test(lower)
+      ? "Vest"
+      : /trouser/.test(lower)
+        ? "Pants"
+        : /cami/.test(lower)
+          ? "Tank"
+          : "Other top")
   );
 }

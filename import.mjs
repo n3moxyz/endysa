@@ -71,21 +71,53 @@ async function download(url, signal, hops = 0) {
   }
   return { url, html, type, body: Buffer.concat(chunks) };
 }
-function productOf(value, depth = 0) {
+function productOf(value, url, depth = 0) {
   if (depth > 8 || !value || typeof value !== "object") return;
-  if ([value["@type"]].flat().includes("Product")) return value;
+  const types = [value["@type"]].flat().map((t) => String(t).split("/").at(-1));
+  if (types.includes("Product")) return value;
+  if (types.includes("ProductGroup")) {
+    const variants = [value.hasVariant].flat().filter(Boolean);
+    const selected =
+      variants.find((v) => {
+        try {
+          return publicURL(v.url, url).href === String(url);
+        } catch {
+          return false;
+        }
+      }) ?? variants[0];
+    return {
+      ...value,
+      ...selected,
+      image: [selected?.image, value.image].flat(),
+    };
+  }
   for (const child of Array.isArray(value) ? value : (value["@graph"] ?? [])) {
-    const hit = productOf(child, depth + 1);
+    const hit = productOf(child, url, depth + 1);
     if (hit) return hit;
   }
 }
 export function parseProduct(html, url) {
   const tags = new Map();
+  const gallery = [];
   let obj,
     script = null;
   const parser = new Parser({
     onopentag(name, attrs) {
-      const key = attrs.property || attrs.name;
+      const key = (attrs.property || attrs.name || "").toLowerCase();
+      if (
+        name === "meta" &&
+        [
+          "og:image",
+          "og:image:url",
+          "og:image:secure_url",
+          "twitter:image",
+          "twitter:image:src",
+        ].includes(key) &&
+        attrs.content
+      )
+        gallery.push(attrs.content);
+      if (name === "link" && attrs.rel === "image_src" && attrs.href)
+        gallery.push(attrs.href);
       if (name === "meta" && key && attrs.content && !tags.has(key))
         tags.set(key, attrs.content);
       if (name === "script" && attrs.type?.includes("ld+json") && !obj)
@@ -97,7 +129,7 @@ export function parseProduct(html, url) {
     onclosetag(name) {
       if (name === "script" && script !== null) {
         try {
-          obj = productOf(JSON.parse(script));
+          obj = productOf(JSON.parse(script), url);
         } catch {}
         script = null;
       }
@@ -105,12 +137,7 @@ export function parseProduct(html, url) {
   });
   parser.end(html);
   const images = new Set();
-  for (const raw of [
-    obj?.image,
-    tags.get("og:image:secure_url"),
-    tags.get("og:image"),
-    tags.get("twitter:image"),
-  ].flat()) {
+  for (const raw of [obj?.image, ...gallery].flat()) {
     try {
       images.add(publicURL(raw?.url ?? raw?.contentUrl ?? raw, url).href);
     } catch {}
