@@ -1,0 +1,171 @@
+import https from "node:https";
+import { lookup } from "node:dns/promises";
+import ipaddr from "ipaddr.js";
+import { Parser } from "htmlparser2";
+
+export function publicURL(value, base) {
+  if (typeof value !== "string" || !value.trim() || value.length > 4096)
+    throw Error();
+  const url = new URL(value, base);
+  if (
+    url.protocol !== "https:" ||
+    url.port ||
+    url.username ||
+    url.password ||
+    !url.hostname.includes(".") ||
+    ipaddr.isValid(url.hostname)
+  )
+    throw Error();
+  return url;
+}
+// Resolve once per hop. Pin the vetted IPv4 address while retaining TLS hostname checks.
+export function allowed(address) {
+  const ip = ipaddr.parse(address);
+  return (
+    ip.kind() === "ipv4" &&
+    ip.range() === "unicast" &&
+    !ip.match(ipaddr.parse("100.64.0.0"), 10)
+  );
+}
+async function download(url, signal, hops = 0) {
+  if (hops > 4) throw Error();
+  const { address } = await lookup(url.hostname, { family: 4 });
+  if (!allowed(address)) throw Error();
+  const res = await new Promise((resolve, reject) => {
+    const req = https.get(
+      url,
+      {
+        signal,
+        agent: false,
+        family: 4,
+        lookup: (_host, _opts, cb) => cb(null, address, 4),
+        headers: {
+          "User-Agent": "Pairly/0.1 (wardrobe product preview)",
+          Accept: "text/html,image/webp,image/jpeg,image/png,image/avif",
+        },
+      },
+      resolve,
+    );
+    req.on("error", reject);
+  });
+  if ([301, 302, 303, 307, 308].includes(res.statusCode)) {
+    res.destroy();
+    return download(publicURL(res.headers.location, url), signal, hops + 1);
+  }
+  const type = res.headers["content-type"]?.split(";")[0].trim().toLowerCase();
+  const html = type === "text/html";
+  if (
+    res.statusCode !== 200 ||
+    (!html &&
+      !["image/png", "image/jpeg", "image/webp", "image/avif"].includes(type))
+  ) {
+    res.destroy();
+    throw Error();
+  }
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of res) {
+    length += chunk.length;
+    if (length > (html ? 5 : 10) * 1024 * 1024) throw Error();
+    chunks.push(chunk);
+  }
+  return { url, html, type, body: Buffer.concat(chunks) };
+}
+function productOf(value, depth = 0) {
+  if (depth > 8 || !value || typeof value !== "object") return;
+  if ([value["@type"]].flat().includes("Product")) return value;
+  for (const child of Array.isArray(value) ? value : (value["@graph"] ?? [])) {
+    const hit = productOf(child, depth + 1);
+    if (hit) return hit;
+  }
+}
+export function parseProduct(html, url) {
+  const tags = new Map();
+  let obj,
+    script = null;
+  const parser = new Parser({
+    onopentag(name, attrs) {
+      const key = attrs.property || attrs.name;
+      if (name === "meta" && key && attrs.content && !tags.has(key))
+        tags.set(key, attrs.content);
+      if (name === "script" && attrs.type?.includes("ld+json") && !obj)
+        script = "";
+    },
+    ontext(text) {
+      if (script !== null) script += text;
+    },
+    onclosetag(name) {
+      if (name === "script" && script !== null) {
+        try {
+          obj = productOf(JSON.parse(script));
+        } catch {}
+        script = null;
+      }
+    },
+  });
+  parser.end(html);
+  const images = new Set();
+  for (const raw of [
+    obj?.image,
+    tags.get("og:image:secure_url"),
+    tags.get("og:image"),
+    tags.get("twitter:image"),
+  ].flat()) {
+    try {
+      images.add(publicURL(raw?.url ?? raw?.contentUrl ?? raw, url).href);
+    } catch {}
+    if (images.size >= 10) break;
+  }
+  const offer = [obj?.offers].flat()[0];
+  const str = (s, n = 100) =>
+    typeof s === "string" || typeof s === "number"
+      ? String(s).trim().slice(0, n)
+      : "";
+  return {
+    images: [...images],
+    name: str(obj?.name || tags.get("og:title")),
+    brand: str(obj?.brand?.name || obj?.brand || tags.get("product:brand"), 50),
+    price: str(offer?.price ?? tags.get("product:price:amount"), 14),
+    currency: str(
+      offer?.priceCurrency || tags.get("product:price:currency"),
+      3,
+    ),
+    color: str(obj?.color || tags.get("product:color"), 40),
+  };
+}
+let active = 0;
+export async function importProduct(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  if (
+    req.method !== "POST" ||
+    req.headers["content-type"] !== "application/json" ||
+    req.headers["x-pairly"] !== "1" ||
+    active >= 4
+  ) {
+    res.writeHead(400).end();
+    return;
+  }
+  active++;
+  try {
+    let raw = "";
+    for await (const part of req) {
+      raw += part;
+      if (raw.length > 8192) throw Error();
+    }
+    const result = await download(
+      publicURL(JSON.parse(raw).url),
+      AbortSignal.timeout(12000),
+    );
+    if (result.html) {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify(parseProduct(result.body.toString(), result.url)));
+    } else {
+      res.setHeader("Content-Type", result.type);
+      res.end(result.body);
+    }
+  } catch {
+    res.writeHead(422).end();
+  } finally {
+    active--;
+  }
+}
