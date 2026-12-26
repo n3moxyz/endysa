@@ -2,6 +2,7 @@ import https from "node:https";
 import { lookup } from "node:dns/promises";
 import ipaddr from "ipaddr.js";
 import { Parser } from "htmlparser2";
+import manifest from "./package.json" with { type: "json" };
 
 export function publicURL(value, base) {
   if (typeof value !== "string" || !value.trim() || value.length > 4096)
@@ -40,7 +41,8 @@ async function download(url, signal, hops = 0) {
         family: 4,
         lookup: (_host, _opts, cb) => cb(null, address, 4),
         headers: {
-          "User-Agent": "Pairly/0.1 (wardrobe product preview)",
+          "User-Agent":
+            "Pairly/" + manifest.version + " (wardrobe product preview)",
           Accept: "text/html,image/webp,image/jpeg,image/png,image/avif",
         },
       },
@@ -99,10 +101,52 @@ function productOf(value, url, depth = 0) {
 export function parseProduct(html, url) {
   const tags = new Map();
   const gallery = [];
+  // Some shops put the gallery and offer only in HTML Product microdata.
+  // Read the first Product scope and ignore images from recommendations.
+  const micro = new Map(),
+    photos = [];
+  let depth = 0,
+    productDepth = 0,
+    nestedProduct = 0,
+    finished = false;
+  let field = null,
+    title = "";
   let obj,
     script = null;
   const parser = new Parser({
     onopentag(name, attrs) {
+      depth++;
+      if (
+        !finished &&
+        /^https?:\/\/(?:www\.)?schema\.org\/Product\/?$/i.test(
+          attrs.itemtype || "",
+        )
+      ) {
+        if (!productDepth) productDepth = depth;
+        else if (!nestedProduct) nestedProduct = depth;
+      }
+      const property = (attrs.itemprop || "").toLowerCase();
+      if (productDepth && !nestedProduct && property === "image") {
+        const src =
+          attrs.content || attrs["data-src"] || attrs.src || attrs.href;
+        if (src) photos.push(src);
+      }
+      if (
+        !field &&
+        (name === "title" ||
+          (productDepth &&
+            !nestedProduct &&
+            ["name", "price", "pricecurrency", "color", "brand"].includes(
+              property,
+            )))
+      ) {
+        field = {
+          depth,
+          key: name === "title" ? "title" : property,
+          text: attrs.content || "",
+          fixed: !!attrs.content,
+        };
+      }
       const key = (attrs.property || attrs.name || "").toLowerCase();
       if (
         name === "meta" &&
@@ -125,8 +169,22 @@ export function parseProduct(html, url) {
     },
     ontext(text) {
       if (script !== null) script += text;
+      else if (field && !field.fixed && field.text.length < 512)
+        field.text += text;
     },
     onclosetag(name) {
+      if (field?.depth === depth) {
+        const value = field.text.replace(/\s+/g, " ").trim();
+        if (field.key === "title") title = value;
+        else if (value && !micro.has(field.key)) micro.set(field.key, value);
+        field = null;
+      }
+      if (depth === nestedProduct) nestedProduct = 0;
+      if (depth === productDepth) {
+        productDepth = 0;
+        finished = true;
+      }
+      depth--;
       if (name === "script" && script !== null) {
         try {
           obj = productOf(JSON.parse(script), url);
@@ -137,7 +195,7 @@ export function parseProduct(html, url) {
   });
   parser.end(html);
   const images = new Set();
-  for (const raw of [obj?.image, ...gallery].flat()) {
+  for (const raw of [obj?.image, ...photos, ...gallery].flat()) {
     try {
       images.add(publicURL(raw?.url ?? raw?.contentUrl ?? raw, url).href);
     } catch {}
@@ -148,16 +206,43 @@ export function parseProduct(html, url) {
     typeof s === "string" || typeof s === "number"
       ? String(s).trim().slice(0, n)
       : "";
+  const name = str(obj?.name || micro.get("name") || tags.get("og:title"));
+  // Accept a title suffix only for a matching first-party shop domain.
+  const suffix = title.startsWith(name + " - ")
+    ? title.slice(name.length + 3).trim()
+    : "";
+  const shop =
+    suffix &&
+    new URL(url).hostname
+      .split(".")
+      .includes(suffix.toLowerCase().replace(/[^a-z0-9]/g, ""))
+      ? suffix
+      : "";
   return {
     images: [...images],
-    name: str(obj?.name || tags.get("og:title")),
-    brand: str(obj?.brand?.name || obj?.brand || tags.get("product:brand"), 50),
-    price: str(offer?.price ?? tags.get("product:price:amount"), 14),
+    name,
+    brand: str(
+      obj?.brand?.name ||
+        obj?.brand ||
+        tags.get("product:brand") ||
+        micro.get("brand") ||
+        shop,
+      50,
+    ),
+    price: str(
+      offer?.price ?? tags.get("product:price:amount") ?? micro.get("price"),
+      14,
+    ),
     currency: str(
-      offer?.priceCurrency || tags.get("product:price:currency"),
+      offer?.priceCurrency ||
+        tags.get("product:price:currency") ||
+        micro.get("pricecurrency"),
       3,
     ),
-    color: str(obj?.color || tags.get("product:color"), 40),
+    color: str(
+      obj?.color || tags.get("product:color") || micro.get("color"),
+      40,
+    ),
   };
 }
 let active = 0;

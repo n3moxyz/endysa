@@ -44,28 +44,59 @@ export function cutout(p: Uint8ClampedArray, w: number, h: number) {
     throw Error("Try keeping the original background.");
   return { left, top, width: right - left + 1, height: bottom - top + 1 };
 }
-export async function prepare(blob: Blob) {
+export async function localPhoto(blob: Blob, forItem = false) {
+  const limit = forItem ? 1000 : 1280;
   if (blob.size > 20 * 1024 * 1024) throw Error("Choose an image under 20 MB.");
-  const image = new Image();
+  if (blob.type.includes("svg"))
+    throw Error("Choose a JPEG, PNG or WebP photo.");
+  let image: HTMLImageElement | ImageBitmap = new Image();
   const url = URL.createObjectURL(blob);
   try {
     image.src = url;
     await image.decode();
   } catch {
-    throw Error("Could not read this photo. Try JPEG, PNG or WebP.");
+    if (
+      !(blob instanceof File) ||
+      !(/image\/(heic|heif)/i.test(blob.type) || /\.hei[cf]$/i.test(blob.name))
+    )
+      throw Error("Could not read this photo. Try JPEG, PNG, HEIC or WebP.");
+    try {
+      const { heicTo } = await import("heic-to/csp");
+      image = await heicTo({ blob, type: "bitmap" });
+    } catch {
+      throw Error("Couldn’t open this HEIC photo. Try a JPEG copy.");
+    }
   } finally {
     URL.revokeObjectURL(url);
   }
   const canvas = document.createElement("canvas");
-  const k = Math.min(1, 1000 / Math.max(image.width, image.height));
+  const k = Math.min(1, limit / Math.max(image.width, image.height));
   const w = (canvas.width = Math.max(1, Math.round(image.width * k))),
     h = (canvas.height = Math.max(1, Math.round(image.height * k)));
   const ctx = canvas.getContext("2d")!;
   ctx.drawImage(image, 0, 0, w, h);
-  const original = canvas.toDataURL("image/webp", 0.9);
+  if ("close" in image) image.close();
+  // Portraits and outfit sources are transient. Avoid lossy recompression of
+  // the face before analysis, comparison or a downloadable mirror preview.
+  return {
+    original: forItem
+      ? canvas.toDataURL("image/webp", 0.94)
+      : canvas.toDataURL("image/png"),
+    ctx,
+    canvas,
+    w,
+    h,
+  };
+}
+export async function prepare(blob: Blob) {
+  const { original, ctx, canvas, w, h } = await localPhoto(blob, true);
   const pixels = ctx.getImageData(0, 0, w, h);
   try {
     const rect = cutout(pixels.data, w, h);
+    let removed = 0;
+    for (let i = 3; i < pixels.data.length; i += 4)
+      if (pixels.data[i] < 20) removed++;
+    if (removed < w * h * 0.035) return { original, clean: "" };
     canvas.width = rect.width;
     canvas.height = rect.height;
     ctx.putImageData(pixels, -rect.left, -rect.top);

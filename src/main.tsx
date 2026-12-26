@@ -18,12 +18,21 @@ import {
   Trash2,
   Eye,
   EyeOff,
+  Camera,
 } from "lucide-react";
 import {
+  assemble,
+  blank,
   categories,
   clear,
+  complete,
+  groups,
+  ids,
   matches,
+  same,
   slot,
+  visibleLook,
+  wear,
   nextId,
   removeItem,
   type Item,
@@ -34,19 +43,22 @@ import {
 } from "./model";
 import { read, write } from "./store";
 import { Editor } from "./editor";
+import { Extraction, type SavePieces } from "./vision/extraction";
+import { type Scene } from "./vision/labels";
+import { Mirror, Portrait, type Settings } from "./vision/mirror";
+import { useRender } from "./render/useRender";
 import "./style.css";
+import "./vision.css";
 
 type Page = "Fitting room" | "Wardrobe" | "Saved outfits";
 type Modal =
-  | { kind: "edit"; item?: Item; row?: Slot }
+  | { kind: "edit"; item?: Item; row?: Slot; isolate?: boolean }
   | { kind: "detail" | "delete"; item: Item }
-  | { kind: "filters" | "options" | "expanded" }
+  | { kind: "filters" | "options" | "expanded" | "portrait" | "scan" }
   | { kind: "unsave"; look: Look };
 const pages = ["Fitting room", "Wardrobe", "Saved outfits"] as const;
-const slots = ["top", "bottom"] as const;
-const same = (a: Look, b: Look) => a.top === b.top && a.bottom === b.bottom;
-
-const title = (s: Slot) => (s === "top" ? "Top" : "Bottom");
+const title = (s: Slot) =>
+  s === "dress" ? "One-piece" : s === "top" ? "Top" : "Bottom";
 
 function Dialog({
   close,
@@ -70,7 +82,12 @@ function Dialog({
       className={
         wide
           ? "expanded"
-          : title === "Add item" || title === "Edit item"
+          : [
+                "Add item",
+                "Edit item",
+                "Virtual mirror",
+                "Outfit photo",
+              ].includes(title)
             ? "editing"
             : ""
       }
@@ -234,21 +251,15 @@ function App({ data }: { data: Closet }) {
   const [page, setPage] = useState<Page>("Fitting room");
   const [modal, setModal] = useState<Modal | null>(null);
   const [filter, setFilter] = useState(clear);
+  const [portrait, setPortrait] = useState<Scene>();
+  const [mirror, setMirror] = useState(false);
+  const [fit, setFit] = useState<Settings>({});
   const [pools, setPools] = useState<Record<Slot, Filter>>({
     top: clear,
     bottom: clear,
+    dress: clear,
   });
-  const [chosen, choose] = useState<Look>(
-    () =>
-      Object.fromEntries(
-        slots.map((s) => [
-          s,
-          data.items.find(
-            (i) => (!data.hideSamples || !i.sample) && slot(i.category) === s,
-          )?.id ?? "",
-        ]),
-      ) as Look,
-  );
+  const [chosen, choose] = useState<Look>(blank);
   const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState("");
   const busy = useRef(false);
@@ -299,12 +310,15 @@ function App({ data }: { data: Closet }) {
       subset = all.filter((i) => matches(i, active));
     return subset.length ? subset : all;
   };
-  const current = (s: Slot) =>
-    bySlot(s).find((i) => i.id === chosen[s]) ?? pool(s)[0];
-  const look = {
-    top: current("top")?.id ?? "",
-    bottom: current("bottom")?.id ?? "",
-  };
+  const look = visibleLook(chosen, items);
+  const current = (s: Slot) => find(look[s] ?? "");
+  const slots: Slot[] = look.dress ? ["dress"] : ["top", "bottom"];
+  const accessories = (look.extras ?? []).map((id) => find(id)!);
+  const rendering = useRender(
+    portrait,
+    current(slots[0]),
+    slots.length > 1 ? current(slots[1]) : undefined,
+  );
   const saved = db.looks.some((l) => same(l, look));
   function close() {
     setModal(null);
@@ -313,7 +327,7 @@ function App({ data }: { data: Closet }) {
   function reset() {
     grid.current?.scrollTo(0, 0);
     setFilter(clear);
-    setPools({ top: clear, bottom: clear });
+    setPools({ top: clear, bottom: clear, dress: clear });
   }
   function navigate(p: Page) {
     close();
@@ -325,13 +339,15 @@ function App({ data }: { data: Closet }) {
   function select(item: Item) {
     const s = slot(item.category);
     if (studio) {
-      setPools({ ...pools, [s]: activeFilter(s) });
+      if (s !== "extra") setPools({ ...pools, [s]: activeFilter(s) });
       if (window.matchMedia("(max-width:700px)").matches) window.scrollTo(0, 0);
     }
-    choose({ ...look, [s]: item.id });
+    choose(
+      library && ids(look).includes(item.id) ? look : wear(look, item, items),
+    );
     if (library) {
       navigate(pages[0]);
-      setPools((prev) => ({ ...prev, [s]: filter }));
+      if (s !== "extra") setPools((prev) => ({ ...prev, [s]: filter }));
     } else close();
   }
   function search(next: Filter) {
@@ -340,7 +356,7 @@ function App({ data }: { data: Closet }) {
     if (next === clear) reset();
   }
   function move(s: Slot, step: number) {
-    const id = nextId(pool(s), look[s], step);
+    const id = nextId(pool(s), look[s] ?? "", step);
     setPools({ ...pools, [s]: activeFilter(s) });
     choose({ ...look, [s]: id });
   }
@@ -373,11 +389,12 @@ function App({ data }: { data: Closet }) {
     let next = db;
     if (
       prev &&
-      slot(prev.category) !== slot(item.category) &&
-      db.looks.some((l) => l.top === item.id || l.bottom === item.id)
+      (slot(prev.category) !== slot(item.category) ||
+        (slot(item.category) === "extra" && prev.category !== item.category)) &&
+      db.looks.some((l) => ids(l).includes(item.id))
     ) {
       setFailure(
-        "Remove this item from saved outfits before moving it between tops and bottoms.",
+        "Remove this item from saved outfits before changing its place in the outfit.",
       );
       return;
     }
@@ -391,12 +408,48 @@ function App({ data }: { data: Closet }) {
       close();
       reset();
       if (!prev) {
-        choose({ ...look, [slot(item.category)]: item.id });
+        choose(wear(look, item, next.items));
         navigate(pages[0]);
       }
       toast(prev ? "Changes saved" : "Added to your wardrobe");
     }
   }
+  function showPortrait(scene?: Scene) {
+    setPortrait(scene);
+    setMirror(!!scene);
+    setFit({});
+    close();
+  }
+  const savePieces: SavePieces = async (pieces, asLook, scene, more) => {
+    const selected = assemble(pieces);
+    const all = [...pieces, ...db.items];
+    if (
+      await commit({
+        ...db,
+        items: all,
+        looks: asLook ? [selected, ...db.looks] : db.looks,
+      })
+    ) {
+      choose(complete(selected) ? selected : assemble(pieces, look, all));
+      if (scene) {
+        setPortrait(scene);
+        setMirror(true);
+        setFit({});
+      }
+      if (!more) {
+        navigate(pages[0]);
+        toast(
+          asLook
+            ? "Pieces and outfit saved"
+            : pieces.length === 1
+              ? "Piece added"
+              : pieces.length + " pieces added",
+        );
+      } else setFailure("");
+      return true;
+    }
+    return false;
+  };
   async function remove(item: Item) {
     if (await commit(removeItem(db, item.id))) {
       close();
@@ -407,7 +460,7 @@ function App({ data }: { data: Closet }) {
   const add = () => setModal({ kind: "edit" });
   const details = (item: Item) => setModal({ kind: "detail", item });
   const savedLooks = db.looks.filter(
-    (l) => !db.hideSamples || (!find(l.top)?.sample && !find(l.bottom)?.sample),
+    (l) => !db.hideSamples || ids(l).every((id) => !find(id)?.sample),
   );
   const restricted = slots.some((s) => pool(s).length < bySlot(s).length);
   const hasFilter = Boolean(
@@ -415,22 +468,28 @@ function App({ data }: { data: Closet }) {
   );
   function board(expanded = false) {
     return (
-      <div className="board">
+      <div className={"board" + (mirror ? " reflecting" : "")}>
         <div className="boardHead">
-          {!restricted && <span className="eyebrow">Current look</span>}
-          {restricted && (
+          <div className="viewModes">
+            <button aria-pressed={!mirror} onClick={() => setMirror(false)}>
+              Flat lay
+            </button>
             <button
-              className="reset"
-              aria-label="Reset outfit filters"
-              onClick={reset}
+              aria-pressed={mirror}
+              onClick={() =>
+                portrait ? setMirror(true) : setModal({ kind: "portrait" })
+              }
             >
-              {slots
-                .map((s) => {
-                  const count = pool(s).length;
-                  return count + " " + s + (count === 1 ? "" : "s");
-                })
-                .join(" · ")}{" "}
-              <X />
+              Virtual mirror
+            </button>
+          </div>
+          {mirror && (
+            <button
+              className="circle changePhoto"
+              aria-label="Mirror photo"
+              onClick={() => setModal({ kind: "portrait" })}
+            >
+              <Camera />
             </button>
           )}
           <button
@@ -443,29 +502,78 @@ function App({ data }: { data: Closet }) {
             {expanded ? <Minimize2 /> : <Maximize2 />}
           </button>
         </div>
-        <div className="outfit">
-          {slots.map((s) => (
-            <Piece
-              key={s}
-              row={s}
-              item={current(s)}
-              disabled={!pool(s).some((i) => i.id !== look[s])}
-              move={(step) => move(s, step)}
-              open={() => {
-                const i = current(s);
-                if (i) details(i);
-                else setModal({ kind: "edit", row: s });
-              }}
-            />
-          ))}
-        </div>
+        {restricted && (
+          <button
+            className="reset"
+            aria-label="Reset outfit filters"
+            onClick={reset}
+          >
+            {slots
+              .map((s) => {
+                const count = pool(s).length;
+                return (
+                  count +
+                  " " +
+                  (s === "dress" ? "one-piece" : s) +
+                  (count === 1 ? "" : "s")
+                );
+              })
+              .join(" · ")}{" "}
+            <X />
+          </button>
+        )}
+        {mirror && portrait ? (
+          <Mirror
+            scene={portrait}
+            rendering={rendering}
+            pieces={slots.map(current)}
+            slots={slots}
+            move={move}
+            disabled={(s) => !pool(s).some((i) => i.id !== look[s])}
+            fit={fit}
+            setFit={setFit}
+            isolate={(item) => setModal({ kind: "edit", item, isolate: true })}
+            scan={() => setModal({ kind: "scan" })}
+          />
+        ) : (
+          <div className={"outfit" + (look.dress ? " onePiece" : "")}>
+            {slots.map((s) => (
+              <Piece
+                key={s}
+                row={s}
+                item={current(s)}
+                disabled={!pool(s).some((i) => i.id !== look[s])}
+                move={(step) => move(s, step)}
+                open={() => {
+                  const i = current(s);
+                  if (i) details(i);
+                  else setModal({ kind: "edit", row: s });
+                }}
+              />
+            ))}
+          </div>
+        )}
+        {accessories.length > 0 && (
+          <div className="accessories">
+            {accessories.map((i) => (
+              <button
+                key={i.id}
+                aria-label={"Remove " + i.name + " from look"}
+                onClick={() => choose(wear(look, i, items))}
+              >
+                <img alt={i.name} src={i.photo} />
+                <X />
+              </button>
+            ))}
+          </div>
+        )}
         <div className="boardFoot">
           <button className="shuffle" onClick={randomize}>
             <Shuffle /> Shuffle
           </button>
           <button
             className="solid save"
-            disabled={!look.top || !look.bottom}
+            disabled={!complete(look)}
             aria-pressed={saved}
             onClick={() => toggle(look)}
           >
@@ -474,7 +582,9 @@ function App({ data }: { data: Closet }) {
           </button>
         </div>
         <span className="sr" aria-live="polite">
-          {current("top")?.name} with {current("bottom")?.name}
+          {ids(look)
+            .map((id) => find(id)?.name)
+            .join(", ")}
         </span>
         {expanded && notice && (
           <div className="toast" role="status">
@@ -565,18 +675,24 @@ function App({ data }: { data: Closet }) {
               </button>
             </div>
             <div className="tabs">
-              {(["all", "top", "bottom"] as const).map((g) => (
-                <button
-                  key={g}
-                  aria-pressed={g === filter.group}
-                  onClick={() => {
-                    if (g === "all") reset();
-                    search({ ...clear, group: g });
-                  }}
-                >
-                  {g === "all" ? "All items" : title(g) + "s"}
-                </button>
-              ))}
+              {(["all", "top", "bottom", "dress", "extra"] as const)
+                .filter(
+                  (g) =>
+                    (g !== "dress" && g !== "extra") ||
+                    items.some((i) => slot(i.category) === g),
+                )
+                .map((g) => (
+                  <button
+                    key={g}
+                    aria-pressed={g === filter.group}
+                    onClick={() => {
+                      if (g === "all") reset();
+                      search({ ...clear, group: g });
+                    }}
+                  >
+                    {g === "all" ? "All items" : groups[g]}
+                  </button>
+                ))}
               {(filter.category || filter.color) && (
                 <button className="clear" onClick={() => search(clear)}>
                   {[filter.color, filter.category].filter(Boolean).join(" ")}
@@ -586,8 +702,7 @@ function App({ data }: { data: Closet }) {
             </div>
             <div className="grid" ref={grid}>
               {visible.map((i) => {
-                const selected =
-                  studio && (i.id === look.top || i.id === look.bottom);
+                const selected = studio && ids(look).includes(i.id);
                 return (
                   <button
                     className="tile"
@@ -639,21 +754,32 @@ function App({ data }: { data: Closet }) {
             ) : (
               <div className="looks">
                 {savedLooks.map((l) => (
-                  <div key={l.top + l.bottom}>
+                  <div key={ids(l).join("/")}>
                     <button
-                      className="pair"
+                      className={"pair" + (l.dress ? " onePiece" : "")}
                       onClick={() => {
                         choose(l);
                         navigate(pages[0]);
                       }}
                     >
-                      {slots.map((s) => (
+                      {(l.dress ? [l.dress] : [l.top, l.bottom]).map((id) => (
                         <img
-                          key={s}
-                          src={find(l[s])!.photo}
-                          alt={find(l[s])!.name}
+                          key={id}
+                          src={find(id)!.photo}
+                          alt={find(id)!.name}
                         />
                       ))}
+                      {!!l.extras?.length && (
+                        <span className="pairExtras">
+                          {l.extras.map((id) => (
+                            <img
+                              key={id}
+                              src={find(id)!.photo}
+                              alt={find(id)!.name}
+                            />
+                          ))}
+                        </span>
+                      )}
                     </button>
                     <button
                       aria-label="Remove saved outfit"
@@ -685,6 +811,8 @@ function App({ data }: { data: Closet }) {
               options: "Wardrobe settings",
               filters: "Filter wardrobe",
               expanded: "Outfit preview",
+              portrait: "Virtual mirror",
+              scan: "Outfit photo",
               detail: "Item details",
               delete: "Delete item?",
               unsave: "Remove saved outfit?",
@@ -694,11 +822,24 @@ function App({ data }: { data: Closet }) {
         >
           {alerts}
           {modal.kind === "expanded" && board(true)}
+          {modal.kind === "portrait" && (
+            <Portrait
+              current={portrait}
+              use={showPortrait}
+              cancel={close}
+              scan={() => setModal({ kind: "scan" })}
+            />
+          )}
+          {modal.kind === "scan" && portrait && (
+            <Extraction existing={portrait} back={close} save={savePieces} />
+          )}
           {modal.kind === "edit" && (
             <Editor
+              isolate={modal.isolate}
               bottom={modal.row === "bottom"}
               item={item}
               save={save}
+              savePieces={savePieces}
               remove={(i) => setModal({ kind: "delete", item: i })}
             />
           )}
@@ -792,7 +933,7 @@ function App({ data }: { data: Closet }) {
           )}
           {modal.kind === "unsave" && (
             <>
-              <p>Both pieces will stay in your wardrobe.</p>
+              <p>The pieces will stay in your wardrobe.</p>
               <div className="actions">
                 <button className="outline" onClick={close}>
                   Cancel

@@ -1,7 +1,7 @@
 {
   "name": "pairly",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -10,18 +10,27 @@
     "dev": "vite --host 127.0.0.1 --port 5298 --strictPort",
     "build": "tsc --noEmit && vite build",
     "start": "node server.mjs",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "model": "node scripts/model.mjs",
+    "predev": "npm run model",
+    "prebuild": "npm run model",
+    "model:mirror": "node scripts/prepare-mirror.mjs",
+    "test:browser": "playwright test --project=touch",
+    "test:mirror": "playwright test --project=mirror"
   },
   "dependencies": {
     "@fontsource-variable/bodoni-moda": "^6.0.0",
     "@fontsource-variable/dm-sans": "^6.0.0",
+    "heic-to": "^1.6.7",
     "htmlparser2": "^12.0.0",
     "ipaddr.js": "^2.5.0",
     "lucide-react": "^1.96.0",
+    "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",

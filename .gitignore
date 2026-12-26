@@ -5,3 +5,7 @@ dist
 .DS_Store
 *.log
 test-results
+
+public/*.onnx
+.models/
+playwright-report/

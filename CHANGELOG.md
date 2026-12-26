@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 — Outfit photos and virtual mirror
+
+- Extract individual pieces from photos you already have. Check the cutouts before saving the outfit.
+- Import multiple photos, including supported HEIC images. Keep a shop item's details when you select a cutout.
+- Remove backgrounds from single garments and find gallery photos on shops that use product microdata.
+- Try separates and one-pieces on a photo of yourself. Adjust each piece, compare with the original and download the preview.
+- Render a more detailed preview locally on a compatible computer. Try the example looks on a phone.
+- Include shoes, bags, belts, scarves and hats in saved outfits.
+
 ## 0.2.0 — Wardrobe and photo gallery
 
 - Restyle the fitting room and add a tailored collection for new wardrobes.

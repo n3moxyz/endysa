@@ -14,20 +14,28 @@ import {
   ImagePlus,
   Trash2,
   LoaderCircle,
+  ScanLine,
+  Images,
 } from "lucide-react";
-import { categories, guessCategory, type Category, type Item } from "./model";
+import { guessCategory, type Item } from "./model";
+import { ItemFields } from "./fields";
+import { Extraction, type SavePieces } from "./vision/extraction";
 import { prepare } from "./photos";
 import { fetchProduct, loadPhotos, fallback, type Photo } from "./shop";
 
 export function Editor({
   bottom,
   item,
+  isolate,
   save,
+  savePieces,
   remove,
 }: {
   bottom: boolean;
   item?: Item;
+  isolate?: boolean;
   save: (item: Item) => Promise<void>;
+  savePieces: SavePieces;
   remove: (item: Item) => void;
 }) {
   const [entry, setEntry] = useState<Item>(
@@ -45,6 +53,10 @@ export function Editor({
       },
   );
   const [mode, setMode] = useState<"photo" | "link">("photo");
+  const [scan, setScan] = useState<string | null>(
+    isolate && item ? item.photo : null,
+  );
+  const [single, setSingle] = useState(false);
   const [link, setLink] = useState("");
   const [cropping, setCropping] = useState(false);
   const [uncropped, setUncropped] = useState<Photo | null>(null);
@@ -84,6 +96,7 @@ export function Editor({
     setEntry((prev) => ({
       ...prev,
       photo: (clean && pair.clean) || pair.original,
+      cutout: false,
     }));
   }
   function upload(event: ChangeEvent<HTMLInputElement>) {
@@ -155,6 +168,10 @@ export function Editor({
     void task(() =>
       save({
         ...entry,
+        // A personal photo replacing a sample must survive “Hide sample items”.
+        ...(item?.sample && item.photo !== entry.photo
+          ? { sample: false }
+          : {}),
         name: entry.name.trim(),
         color: entry.color.trim(),
         brand: entry.brand.trim(),
@@ -162,6 +179,47 @@ export function Editor({
       }),
     );
   }
+  const hasDetails = !!(
+    entry.name ||
+    entry.brand ||
+    entry.price ||
+    entry.color ||
+    entry.size
+  );
+  if (scan !== null)
+    return (
+      <Extraction
+        initial={scan || undefined}
+        save={savePieces}
+        single={single}
+        back={() => {
+          setScan(null);
+          setSingle(false);
+        }}
+        one={
+          item || (scan && (mode === "link" || hasDetails || single))
+            ? {
+                item: entry,
+                use: (piece) => {
+                  setEntry({
+                    ...entry,
+                    photo: piece.photo,
+                    cutout: true,
+                    name: entry.name || piece.name,
+                    category:
+                      item || entry.name ? entry.category : piece.category,
+                    color: entry.color || piece.color,
+                  });
+                  setUncropped(uncropped ?? prepared);
+                  setPrepared({ original: piece.photo, clean: "" });
+                  setScan(null);
+                  setSingle(false);
+                },
+              }
+            : undefined
+        }
+      />
+    );
   if (cropping)
     return (
       <Crop
@@ -187,7 +245,7 @@ export function Editor({
       <fieldset disabled={busy}>
         <div className="entry">
           <section className="source">
-            <div className="switch">
+            <div className="switch sourceTabs">
               <button
                 type="button"
                 aria-pressed={mode === "photo"}
@@ -199,6 +257,19 @@ export function Editor({
                 <Camera />
                 Photo
               </button>
+              {!item && (
+                <button
+                  type="button"
+                  aria-pressed={false}
+                  onClick={() => {
+                    cancel();
+                    setScan("");
+                  }}
+                >
+                  <Images />
+                  Outfit photo
+                </button>
+              )}
               <button
                 type="button"
                 aria-pressed={mode === "link"}
@@ -348,6 +419,30 @@ export function Editor({
             )}
             {entry.photo && !waiting && (
               <div className="cropTools">
+                {!entry.cutout && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cancel();
+                      setScan(prepared.original);
+                    }}
+                  >
+                    <ScanLine />
+                    Find pieces
+                  </button>
+                )}
+                {!entry.cutout && !prepared.clean && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cancel();
+                      setSingle(true);
+                      setScan(prepared.original);
+                    }}
+                  >
+                    Remove background
+                  </button>
+                )}
                 <button type="button" onClick={() => setCropping(true)}>
                   <CropIcon />
                   Crop photo
@@ -356,12 +451,16 @@ export function Editor({
                   <button
                     type="button"
                     onClick={() => {
-                      setEntry({ ...entry, photo: uncropped.original });
+                      setEntry({
+                        ...entry,
+                        photo: uncropped.original,
+                        cutout: false,
+                      });
                       setPrepared(uncropped);
                       setUncropped(null);
                     }}
                   >
-                    Undo crop
+                    {entry.cutout ? "Undo cutout" : "Undo crop"}
                   </button>
                 )}
               </div>
@@ -385,92 +484,7 @@ export function Editor({
             )}
           </section>
           <section className="record">
-            <div className="fields">
-              <label className="full">
-                Item name
-                <input
-                  maxLength={100}
-                  placeholder="Cotton blouse"
-                  value={entry.name}
-                  onChange={(e) => setEntry({ ...entry, name: e.target.value })}
-                />
-              </label>
-              <label>
-                Category
-                <select
-                  value={entry.category}
-                  onChange={(e) =>
-                    setEntry({ ...entry, category: e.target.value as Category })
-                  }
-                >
-                  {categories.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Color
-                <input
-                  maxLength={40}
-                  placeholder="Optional"
-                  value={entry.color}
-                  onChange={(e) =>
-                    setEntry({ ...entry, color: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Brand
-                <input
-                  maxLength={50}
-                  placeholder="Brand name"
-                  value={entry.brand}
-                  onChange={(e) =>
-                    setEntry({ ...entry, brand: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Size
-                <input
-                  maxLength={20}
-                  placeholder="S, 28, UK 8…"
-                  value={entry.size}
-                  onChange={(e) => setEntry({ ...entry, size: e.target.value })}
-                />
-              </label>
-              <label>
-                Price paid
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  max="99999999"
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  value={entry.price}
-                  onChange={(e) =>
-                    setEntry({ ...entry, price: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Currency
-                <input
-                  required
-                  maxLength={3}
-                  pattern="[A-Z]{3}"
-                  title="Three-letter currency code"
-                  value={entry.currency}
-                  onChange={(e) =>
-                    setEntry({
-                      ...entry,
-                      currency: e.target.value.toUpperCase(),
-                    })
-                  }
-                />
-              </label>
-            </div>
+            <ItemFields entry={entry} setEntry={setEntry} />
             <div className="actions">
               {item && (
                 <button

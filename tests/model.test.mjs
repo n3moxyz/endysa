@@ -137,3 +137,36 @@ test("uses the linked product variant, including a group photo and shared brand"
   ]);
   assert.equal(guessCategory(page.name), "Vest");
 });
+
+test("a shop using HTML product microdata supplies a scoped gallery and offer", () => {
+  const html = `<title>Linen &amp; Silk Dress - Test Studio</title>
+    <img itemprop="image" src="/header.png">
+    <div itemscope itemtype="http://schema.org/Product">
+      <img itemprop="image" src="/front.jpg">
+      <img itemprop="image" data-src="//images.example/back.webp" src="/placeholder.png">
+      <img itemprop="image" src="file:///unsafe">
+      <h1 itemprop="name">Linen &amp; <em>Silk</em> Dress</h1>
+      <meta itemprop="color" content="Navy">
+      <span itemprop="offers" itemscope itemtype="https://schema.org/Offer">
+        <meta itemprop="price" content="120.50">
+        <meta itemprop="priceCurrency" content="SGD">
+      </span>
+      <section itemscope itemtype="https://schema.org/Product">
+        <img itemprop="image" src="/upsell.png">
+      </section>
+    </div>
+    <div itemscope itemtype="https://schema.org/Product"><img itemprop="image" src="/other.png"></div>`;
+  const product = parseProduct(html, "https://www.teststudio.example/dress");
+  assert.deepEqual(product, {
+    name: "Linen & Silk Dress",
+    brand: "Test Studio",
+    color: "Navy",
+    price: "120.50",
+    currency: "SGD",
+    images: [
+      "https://www.teststudio.example/front.jpg",
+      "https://images.example/back.webp",
+    ],
+  });
+  assert.equal(parseProduct(html, "https://example.com/dress").brand, "");
+});

@@ -9,3 +9,8 @@ On desktop the fitting room sits beside the wardrobe. Use generous margins and a
 On phones keep the complete outfit within reach above the wardrobe. Give arrows a 44px target.
 Treat the editor as a contact sheet beside an item record. Stack the photo choices above the record on phones.
 Keep the active photo distinct with a visible check. Respect reduced motion and keyboard focus.
+
+Keep the flat lay and mirror in the same space. Preserve the two sets of arrows and the save action.
+Label pre-rendered examples and personal AI previews. Put size and device requirements before the detailed download.
+Show the source photo beside the proposed cutouts. On a phone, keep the review list and save action in reach.
+Use the same controls for size, brand and price wherever the user edits a piece.
