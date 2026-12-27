@@ -109,7 +109,7 @@
 .editing:has(.entry) {
   width: min(890px, 94vw);
 }
-.editing:has(.extraction) .dialogHead,
+.editing:has(.extraction) > .inside > .dialogHead,
 .editing:has(.brush) .dialogHead {
   margin-bottom: 2px;
 }
@@ -282,7 +282,7 @@
   border: 1px solid #aa9f92;
   color: white;
 }
-.choosePiece[aria-pressed="true"] .pick {
+.togglePiece[aria-pressed="true"] .pick {
   background: var(--ink);
   border-color: var(--ink);
 }
@@ -291,7 +291,7 @@
   height: 15px;
   stroke-width: 2;
 }
-.choosePiece[aria-pressed="false"] .foundImage {
+.togglePiece[aria-pressed="false"] + .choosePiece .foundImage {
   opacity: 0.5;
 }
 .foundRow .circle svg {
@@ -720,7 +720,7 @@ input[type="range"]:not(.search input) {
   }
 }
 @media (max-width: 760px) and (max-height: 725px) {
-  .editing:has(.extraction) .inside {
+  .editing:has(.extraction) > .inside {
     padding: 8px 16px 12px;
   }
   .extraction .entry {
@@ -753,12 +753,12 @@ input[type="range"]:not(.search input) {
   }
 }
 @media (max-width: 760px) {
-  .editing:has(.extraction) .dialogHead {
+  .editing:has(.extraction) > .inside > .dialogHead {
     justify-content: flex-end;
     height: 44px;
     margin: 0;
   }
-  .editing:has(.extraction) .dialogHead h2 {
+  .editing:has(.extraction) > .inside > .dialogHead h2 {
     position: absolute;
     overflow: hidden;
     white-space: nowrap;
@@ -766,7 +766,7 @@ input[type="range"]:not(.search input) {
     width: 1px;
     height: 1px;
   }
-  .editing:has(.extraction) .inside {
+  .editing:has(.extraction) > .inside {
     padding-top: 10px;
   }
   .extraction {
@@ -820,4 +820,192 @@ input[type="range"]:not(.search input) {
   .extraction .foundImage {
     height: 44px;
   }
+}
+
+.outfitStart .intro .uploadRow {
+  margin: 4px 0;
+}
+.outfitStart .intro p {
+  margin-bottom: 12px;
+}
+.outfitStart .scanPhoto {
+  background: var(--stone);
+}
+.outfitStart .scanPhoto img {
+  height: clamp(300px, 47dvh, 470px);
+}
+.outfitStart .sourceTabs {
+  max-width: 440px;
+  margin-inline: auto;
+}
+.sourcePreview {
+  position: relative;
+  max-width: 100%;
+  cursor: zoom-in;
+}
+.sourcePreview svg {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  color: white;
+  background: #28231e99;
+  padding: 4px;
+  width: 24px;
+  height: 24px;
+}
+.togglePiece {
+  width: 44px;
+  min-height: 48px;
+  flex: none;
+  margin-left: -10px;
+}
+.photoPreview {
+  width: min(96vw, 620px);
+  max-height: 98dvh;
+}
+.photoPreview .inside {
+  padding: 18px;
+}
+.photoPreview .dialogHead {
+  margin: 0 0 12px;
+  gap: 4px;
+}
+.photoPreview h2 {
+  font-size: clamp(23px, 5vw, 30px);
+  max-height: 3.6em;
+  overflow: auto;
+}
+.photoPreview .inside > img {
+  width: 100%;
+  height: clamp(160px, calc(91dvh - 190px), 640px);
+  background: var(--stone);
+  padding: 16px;
+}
+.photoPreview .inside > img:last-child {
+  height: clamp(160px, calc(91dvh - 100px), 740px);
+  padding: 0;
+}
+.pieceNavigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0;
+  font-size: 14px;
+}
+.photoPreview .actions {
+  margin: 0;
+}
+.photoPreview .actions button {
+  padding-inline: 12px;
+  flex: 1;
+  gap: 5px;
+}
+.photoPreview .actions [aria-pressed="true"] {
+  border-color: var(--ink);
+}
+@media (max-width: 760px) {
+  .outfitStart .scanPhoto img {
+    height: clamp(110px, calc(84dvh - 420px), 260px);
+    max-height: 30dvh;
+  }
+  .outfitStart .entry {
+    gap: 16px;
+  }
+  .outfitStart .sourceTabs button,
+  .source .sourceTabs button {
+    flex: 1 1 auto;
+  }
+  .extraction .scanPhoto:has(.cropTools) .sourcePreview {
+    max-width: 48%;
+  }
+  .extraction .scanPhoto:has(.cropTools) .sourcePreview img {
+    max-width: 100%;
+  }
+  .extraction .scanPhoto.cropped .sourcePreview img {
+    height: clamp(138px, 23svh, 205px);
+  }
+  .photoPreview .inside {
+    padding: 14px;
+  }
+}
+@media (max-width: 365px) {
+  .outfitStart .sourceTabs,
+  .source .sourceTabs {
+    gap: 4px;
+  }
+  .outfitStart .sourceTabs button,
+  .source .sourceTabs button {
+    font-size: 12px;
+  }
+  .outfitStart .intro .upload {
+    font-size: 12px;
+  }
+  .outfitStart .intro .upload svg {
+    display: none;
+  }
+  .outfitStart .entry {
+    gap: 10px;
+  }
+  .outfitStart .intro p {
+    font-size: 14px;
+    margin: 5px 0;
+  }
+}
+.cutoutPreview .sourcePreview {
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .extraction .scanPhoto.scanning:has(.cropTools) {
+    flex-direction: column;
+    gap: 0;
+    background: transparent;
+  }
+  .extraction .scanPhoto.scanning:has(.cropTools) .sourcePreview {
+    max-width: 100%;
+    width: 100%;
+  }
+  .extraction .scanPhoto.scanning:has(.cropTools) .sourcePreview img {
+    height: clamp(140px, calc(90svh - 268px), 470px);
+    width: 100%;
+  }
+}
+@media (min-width: 761px) and (max-height: 520px) {
+  .editing:has(.outfitStart) .inside {
+    padding: 10px 20px;
+  }
+  .outfitStart .scanPhoto img {
+    height: calc(100dvh - 148px);
+    max-height: none;
+  }
+  .editing:has(.outfitStart) .dialogHead,
+  .outfitStart .sourceTabs {
+    margin-bottom: 3px;
+  }
+  .outfitStart .intro p {
+    margin: 6px 0;
+  }
+  .outfitStart .intro small {
+    margin: 0;
+  }
+}
+.catalogueTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin: -6px 0 3px;
+  font-size: 14px;
+}
+.catalogueTools .textLink {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.catalogueConsent .actions {
+  flex-wrap: wrap;
+}
+.review .generated {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 400;
 }

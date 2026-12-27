@@ -28,7 +28,8 @@ export default defineConfig({
   ],
   webServer: {
     command: "npm start",
-    env: { ENDYSA_PORT: "5398" },
+    // Browser tests stub catalogue responses and must never incur API charges.
+    env: { ENDYSA_PORT: "5398", OPENAI_API_KEY: "" },
     url: baseURL,
   },
 });

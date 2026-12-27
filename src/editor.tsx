@@ -25,6 +25,7 @@ import { fetchProduct, loadPhotos, fallback, type Photo } from "./shop";
 
 export function Editor({
   bottom,
+  outfitFirst,
   item,
   isolate,
   save,
@@ -32,13 +33,14 @@ export function Editor({
   remove,
 }: {
   bottom: boolean;
+  outfitFirst: boolean;
   item?: Item;
   isolate?: boolean;
   save: (item: Item) => Promise<void>;
   savePieces: SavePieces;
   remove: (item: Item) => void;
 }) {
-  const [entry, setEntry] = useState<Item>(
+  const [initial] = useState<Item>(
     () =>
       item ?? {
         name: "",
@@ -52,12 +54,15 @@ export function Editor({
         color: "",
       },
   );
+  const [entry, setEntry] = useState(initial);
   const [mode, setMode] = useState<"photo" | "link">("photo");
   const [scan, setScan] = useState<string | null>(
-    isolate && item ? item.photo : null,
+    isolate && item ? item.photo : outfitFirst ? "" : null,
   );
   const [single, setSingle] = useState(false);
   const [link, setLink] = useState("");
+  const [imported, setImported] = useState("");
+  const [needsCategory, setNeedsCategory] = useState(false);
   const [cropping, setCropping] = useState(false);
   const [uncropped, setUncropped] = useState<Photo | null>(null);
   const [gallery, setGallery] = useState<Photo[]>([]);
@@ -70,6 +75,8 @@ export function Editor({
   const [loading, setLoading] = useState(false);
   const waiting = loading && !gallery.length;
   const [error, setError] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const validation = useRef<HTMLParagraphElement>(null);
   const pending = useRef<AbortController | null>(null);
   const linkField = useRef<HTMLInputElement>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -77,6 +84,21 @@ export function Editor({
     pending.current?.abort();
     setLoading(false);
     setError("");
+    setSubmitted(false);
+  }
+  function changeLink(value: string) {
+    cancel();
+    setLink(value);
+    setGallery([]);
+    setIndex(-1);
+    // A new purchase must not inherit a previous shop photo or its details.
+    if (imported && value.trim() !== imported) {
+      setImported("");
+      setNeedsCategory(false);
+      setEntry(initial);
+      setPrepared({ original: initial.photo, clean: "" });
+      setUncropped(null);
+    }
   }
   async function task(fn: () => Promise<void>) {
     setBusy(true);
@@ -96,6 +118,7 @@ export function Editor({
     setEntry((prev) => ({
       ...prev,
       photo: (clean && pair.clean) || pair.original,
+      reconstructed: undefined,
       cutout: false,
     }));
   }
@@ -106,42 +129,45 @@ export function Editor({
     cancel();
     void task(async () => {
       const pair = await prepare(file);
+      setLink("");
+      setImported("");
       setGallery([]);
       choose(pair, -1, false);
     });
   }
   async function load(value: string) {
-    cancel();
+    changeLink(value);
     const controller = new AbortController();
     const { signal } = controller;
     pending.current = controller;
     setLoading(true);
-    setGallery([]);
-    setIndex(-1);
     try {
       const data = await fetchProduct(value.trim(), signal);
       if (signal.aborted) return;
       if ("original" in data) {
+        setNeedsCategory(
+          !item && !bottom && entry.category === initial.category,
+        );
+        setImported(value.trim());
         choose(data, -1, true);
         return;
       }
       const price = /^\d+(\.\d{1,2})?$/.test(data.price) ? data.price : "";
-      setPrepared({ original: "", clean: "" });
-      setUncropped(null);
-      setEntry((prev) => ({
-        ...prev,
-        photo: "",
-        name: data.name,
-        category: data.name ? guessCategory(data.name) : prev.category,
-        brand: data.brand,
-        color: data.color,
-        price,
-        currency: /^[A-Z]{3}$/.test(data.currency) ? data.currency : "SGD",
-      }));
       let first = true;
       await loadPhotos(data.images, signal, (pair) => {
         setGallery((prev) => [...prev, pair]);
         if (first) {
+          setNeedsCategory(!item && !bottom && !data.name);
+          setEntry((prev) => ({
+            ...prev,
+            name: data.name,
+            category: data.name ? guessCategory(data.name) : prev.category,
+            brand: data.brand,
+            color: data.color,
+            price,
+            currency: /^[A-Z]{3}$/.test(data.currency) ? data.currency : "SGD",
+          }));
+          setImported(value.trim());
           choose(pair, 0, true);
           first = false;
         }
@@ -157,11 +183,25 @@ export function Editor({
       if (!signal.aborted) setLoading(false);
     }
   }
+  const needsImport =
+    mode === "link" && !!link.trim() && (imported !== link.trim() || !!error);
+  const missing =
+    !entry.photo && !entry.name.trim()
+      ? "Add a photo and a name to save this item."
+      : !entry.photo
+        ? "Add a photo to save this item."
+        : !entry.name.trim()
+          ? "Enter an item name to save."
+          : "";
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (waiting) return;
-    if (!entry.photo || !entry.name.trim()) {
-      setError("Add a photo and a name to save this item.");
+    if (waiting || needsImport) return;
+    if (missing) {
+      setSubmitted(true);
+      requestAnimationFrame(() => {
+        validation.current?.focus({ preventScroll: true });
+        validation.current?.scrollIntoView({ block: "center" });
+      });
       return;
     }
     cancel();
@@ -186,9 +226,52 @@ export function Editor({
     entry.color ||
     entry.size
   );
+  const tabs = (
+    <div className="switch sourceTabs">
+      {!item && (
+        <button
+          type="button"
+          aria-pressed={scan === ""}
+          onClick={() => {
+            cancel();
+            setScan("");
+          }}
+        >
+          <Images />
+          Outfit photo
+        </button>
+      )}
+      <button
+        type="button"
+        aria-pressed={scan === null && mode === "photo"}
+        onClick={() => {
+          cancel();
+          setScan(null);
+          setMode("photo");
+        }}
+      >
+        <Camera />
+        {item ? "Photo" : "Single item"}
+      </button>
+      <button
+        type="button"
+        aria-pressed={scan === null && mode === "link"}
+        onClick={() => {
+          setScan(null);
+          setError("");
+          setMode("link");
+          requestAnimationFrame(() => linkField.current?.focus());
+        }}
+      >
+        <Link2 />
+        Product link
+      </button>
+    </div>
+  );
   if (scan !== null)
     return (
       <Extraction
+        tabs={tabs}
         initial={scan || undefined}
         save={savePieces}
         single={single}
@@ -201,13 +284,17 @@ export function Editor({
             ? {
                 item: entry,
                 use: (piece) => {
+                  setNeedsCategory(false);
                   setEntry({
                     ...entry,
                     photo: piece.photo,
+                    reconstructed: entry.reconstructed || piece.reconstructed,
                     cutout: true,
                     name: entry.name || piece.name,
                     category:
-                      item || entry.name ? entry.category : piece.category,
+                      !needsCategory && (item || entry.name)
+                        ? entry.category
+                        : piece.category,
                     color: entry.color || piece.color,
                   });
                   setUncropped(uncropped ?? prepared);
@@ -245,44 +332,7 @@ export function Editor({
       <fieldset disabled={busy}>
         <div className="entry">
           <section className="source">
-            <div className="switch sourceTabs">
-              <button
-                type="button"
-                aria-pressed={mode === "photo"}
-                onClick={() => {
-                  cancel();
-                  setMode("photo");
-                }}
-              >
-                <Camera />
-                Photo
-              </button>
-              {!item && (
-                <button
-                  type="button"
-                  aria-pressed={false}
-                  onClick={() => {
-                    cancel();
-                    setScan("");
-                  }}
-                >
-                  <Images />
-                  Outfit photo
-                </button>
-              )}
-              <button
-                type="button"
-                aria-pressed={mode === "link"}
-                onClick={() => {
-                  setError("");
-                  setMode("link");
-                  requestAnimationFrame(() => linkField.current?.focus());
-                }}
-              >
-                <Link2 />
-                Product link
-              </button>
-            </div>
+            {tabs}
             {mode === "link" && (
               <>
                 <div className="row">
@@ -293,16 +343,11 @@ export function Editor({
                     autoCapitalize="off"
                     placeholder="Paste a product link"
                     value={link}
-                    onChange={(e) => {
-                      cancel();
-                      setLink(e.target.value);
-                      setGallery([]);
-                    }}
+                    onChange={(e) => changeLink(e.target.value)}
                     onPaste={(e) => {
                       const url = e.clipboardData.getData("text").trim();
                       if (!/^https:\/\/\S+$/i.test(url)) return;
                       e.preventDefault();
-                      setLink(url);
                       void load(url);
                     }}
                     onKeyDown={(e) => {
@@ -484,7 +529,18 @@ export function Editor({
             )}
           </section>
           <section className="record">
-            <ItemFields entry={entry} setEntry={setEntry} />
+            <ItemFields
+              entry={entry}
+              setEntry={setEntry}
+              onCategoryChosen={
+                needsCategory ? () => setNeedsCategory(false) : undefined
+              }
+            />
+            {submitted && missing && (
+              <p ref={validation} role="alert" tabIndex={-1}>
+                {missing}
+              </p>
+            )}
             <div className="actions">
               {item && (
                 <button
@@ -496,7 +552,11 @@ export function Editor({
                   <Trash2 />
                 </button>
               )}
-              <button type="submit" className="solid" disabled={waiting}>
+              <button
+                type="submit"
+                className="solid"
+                disabled={waiting || needsImport}
+              >
                 {item ? "Save changes" : "Add to wardrobe"}
               </button>
             </div>

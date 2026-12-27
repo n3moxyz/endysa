@@ -60,7 +60,6 @@ test("a personal photo yields four independent cutouts and one saved outfit", as
   });
   await page.goto("/");
   await go(page, "Add item");
-  await go(page, "Outfit photo");
   await photoControls(page);
   const chooser = page.waitForEvent("filechooser");
   await page.getByLabel("Choose photo", { exact: true }).tap();
@@ -68,6 +67,11 @@ test("a personal photo yields four independent cutouts and one saved outfit", as
   await expect(page.locator(".foundRow")).toHaveCount(4, { timeout: 50000 });
   await expect(button(page, "Add 4 pieces")).toBeInViewport();
   await go(page, "Edit Light blue blouse");
+  await page.getByLabel("Item name").fill("");
+  await expect(button(page, "Done")).toBeDisabled();
+  await go(page, "Cancel");
+  await go(page, "Edit Light blue blouse");
+  await expect(page.getByLabel("Item name")).toHaveValue("Light blue blouse");
   await page.getByLabel("Brand", { exact: true }).fill("Aster");
   await page.getByLabel("Price paid").fill("185.00");
   await go(page, "Refine cutout");
@@ -162,7 +166,6 @@ test("unavailable model still permits a manual cutout without storing the source
   await page.route("**/*.onnx", (route) => route.abort());
   await page.goto("/");
   await go(page, "Add item");
-  await go(page, "Outfit photo");
   await upload(page, "public/street.webp");
   await go(page, "Cut out by hand");
   await go(page, "Cancel");
@@ -222,7 +225,6 @@ test("outfit photos save separately and a skipped photo adds nothing", async ({
 }) => {
   await page.goto("/");
   await go(page, "Add item");
-  await go(page, "Outfit photo");
   const sample = await import("node:fs/promises");
   await upload(page, [
     {
@@ -280,6 +282,7 @@ test("a flat lay on a colored background can be cut out without a portrait scan"
     return canvas.toDataURL().split(",")[1];
   });
   await go(page, "Add item");
+  await go(page, "Single item");
   await upload(page, {
     name: "silk.png",
     mimeType: "image/png",
@@ -450,4 +453,369 @@ test("the mirror can start an empty wardrobe from the current photo without a se
   await go(page, "Saved outfits");
   await expect(page.locator(".pair img")).toHaveCount(3);
   expect((await stored(page)).looks).toHaveLength(1);
+});
+
+test("a small phone shows what is missing and Escape returns keyboard focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/");
+  const opener = button(page, "Add item");
+  await opener.press("Enter");
+  await go(page, "Single item");
+  await go(page, "Add to wardrobe");
+  const alert = page.getByRole("alert");
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(alert).toBeFocused();
+  await page.getByLabel("Item name").fill("Silk top");
+  await go(page, "Add to wardrobe");
+  await expect(alert).toHaveText("Add a photo to save this item.");
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+});
+
+test("canceling deletion keeps the edited draft until the user saves it", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await go(page, "View Linen waistcoat");
+  await go(page, "Edit");
+  const brand = page.getByLabel("Brand", { exact: true });
+  await brand.fill("Maya Linen");
+  await go(page, "Delete item");
+  await go(page, "Cancel");
+  await expect(brand).toHaveValue("Maya Linen");
+  await go(page, "Delete item");
+  await page.keyboard.press("Escape");
+  await expect(brand).toHaveValue("Maya Linen");
+  await go(page, "Save changes");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await go(page, "View Linen waistcoat");
+  await expect(page.getByRole("dialog")).toContainText("Maya Linen");
+});
+
+test("the fitting room only offers Shuffle when another piece fits a row", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(button(page, "Shuffle")).toBeEnabled();
+  await go(page, "Wardrobe settings");
+  await go(page, "Hide sample items");
+  await expect(button(page, "Shuffle")).toBeDisabled();
+  await go(page, "Add a bottom");
+  await upload(page, "public/pieces/studio-4.webp");
+  await page.getByLabel("Item name").fill("Silk skirt");
+  await go(page, "Add to wardrobe");
+  await expect(button(page, "View Silk skirt")).toBeVisible();
+  await expect(button(page, "Shuffle")).toBeDisabled();
+});
+
+test("moving a worn scarf into the bag category replaces the previous bag", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const category of ["Bag", "Scarf"]) {
+    await go(page, "Add item");
+    await go(page, "Single item");
+    await upload(page, "public/pieces/studio-4.webp");
+    await page.getByLabel("Item name").fill("My " + category);
+    await page.getByLabel("Category").selectOption(category);
+    await go(page, "Add to wardrobe");
+    await expect(
+      button(page, "Remove My " + category + " from look"),
+    ).toBeVisible();
+  }
+  await go(page, "Wardrobe");
+  await page.locator(".tile").filter({ hasText: "My Scarf" }).tap();
+  await go(page, "Edit");
+  await page.getByLabel("Category").selectOption("Bag");
+  await page.getByLabel("Item name").fill("New bag");
+  await go(page, "Save changes");
+  await go(page, "Fitting room");
+  await go(page, "Save outfit");
+  await expect(button(page, "Outfit saved")).toBeVisible();
+  await page.reload();
+  await go(page, "Saved outfits");
+  await expect(page.locator(".pairExtras img")).toHaveCount(1);
+  await expect(page.locator(".pairExtras img")).toHaveAttribute(
+    "alt",
+    "New bag",
+  );
+});
+
+test("changing a shop URL cannot save the previous purchase or mix its fields", async ({
+  page,
+}) => {
+  const base = "https://shop.example/";
+  await page.route("**/api/import", (route) => {
+    const { url } = route.request().postDataJSON();
+    if (url === base + "broken")
+      return route.fulfill({ status: 422, body: "" });
+    if (url.endsWith(".webp"))
+      return route.fulfill({
+        path: "public/pieces/studio-4.webp",
+        contentType: "image/webp",
+      });
+    return route.fulfill({
+      json: {
+        name: url === base + "shirt" ? "White shirt" : "Silk skirt",
+        brand: "Plum",
+        color: "White",
+        price: "89",
+        currency: "USD",
+        images: [url + ".webp"],
+      },
+    });
+  });
+  await page.goto("/");
+  await go(page, "Add item");
+  await go(page, "Product link");
+  const load = async (path) => {
+    await page.getByLabel("Product link", { exact: true }).fill(base + path);
+    await go(page, "Import");
+  };
+  const name = page.getByLabel("Item name"),
+    size = page.getByLabel("Size", { exact: true });
+  await load("shirt");
+  await expect(name).toHaveValue("White shirt");
+  await size.fill("XS");
+  await load("broken");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByAltText("Item preview")).toHaveCount(0);
+  await expect(button(page, "Add to wardrobe")).toBeDisabled();
+  await load("skirt.webp");
+  await expect(page.getByAltText("Item preview")).toBeVisible();
+  await expect(name).toHaveValue("");
+  await expect(page.getByLabel("Price paid")).toHaveValue("");
+  const category = page.getByLabel("Category");
+  await expect(category).toHaveValue("");
+  await name.fill("My skirt");
+  await go(page, "Add to wardrobe");
+  await expect(category).toBeFocused();
+  await category.selectOption("Skirt");
+  await expect(category).toHaveValue("Skirt");
+  await load("shirt");
+  await expect(name).toHaveValue("White shirt");
+  await size.fill("XS");
+  await load("skirt");
+  await expect(name).toHaveValue("Silk skirt");
+  await expect(size).toHaveValue("");
+  await go(page, "Add to wardrobe");
+  await expect(button(page, "View Silk skirt")).toBeVisible();
+  await page.reload();
+  expect((await stored(page)).items[0]).toMatchObject({
+    name: "Silk skirt",
+    category: "Skirt",
+    size: "",
+  });
+});
+
+test("a group photo opens crop, zooms to one person and saves only the inspected selections", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await go(page, "Add item");
+  await expect(button(page, "Outfit photo")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const pair = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = 900;
+    const ctx = canvas.getContext("2d");
+    for (const [i, src] of ["/street.webp", "/portrait.webp"].entries()) {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      ctx.drawImage(image, i * 600, 0, 600, 900);
+    }
+    return canvas.toDataURL().split(",")[1];
+  });
+  await upload(page, {
+    name: "group.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(pair, "base64"),
+  });
+  await expect(button(page, "Apply crop")).toBeEnabled({ timeout: 50000 });
+  const frame = page.locator(".cropBox");
+  const start = await frame.boundingBox();
+  const x = start.x + start.width / 2,
+    y = start.y + start.height / 2;
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, ...xs) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: xs.map((x, id) => ({ x, y, id })),
+    });
+  await touch("touchStart", x - 36, x + 36);
+  await touch("touchMove", x - 58, x + 58);
+  await touch("touchEnd");
+  const zoom = page.getByLabel("Zoom", { exact: true });
+  await expect
+    .poll(async () => Number(await zoom.inputValue()))
+    .toBeGreaterThan(1.3);
+  await go(page, "Reset");
+  await expect(zoom).toHaveValue("1");
+  await touch("touchStart", start.x + start.width);
+  await touch("touchMove", x);
+  await touch("touchEnd");
+  await expect
+    .poll(async () => (await frame.boundingBox()).height)
+    .toBeGreaterThan(start.height * 1.7);
+  await go(page, "Apply crop");
+  await expect(page.locator(".foundRow")).toHaveCount(4, { timeout: 45000 });
+  await go(page, "Enlarge outfit photo");
+  const large = page.locator(".photoPreview img");
+  await expect(large).toBeVisible();
+  expect(
+    await large.evaluate((i) => [i.naturalWidth, i.naturalHeight]),
+  ).toEqual([600, 900]);
+  await go(page, "Close photo preview");
+  await page.locator(".foundImage").first().tap();
+  await expect(large).toHaveAttribute("alt", "Light blue blouse");
+  await go(page, "Next piece");
+  await expect(large).toHaveAttribute("alt", "Navy skirt");
+  await go(page, "Next piece");
+  await go(page, "Included");
+  await go(page, "Done");
+  await expect(button(page, "Select Camel bag")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await page.getByText("Black shoes", { exact: true }).tap();
+  await go(page, "Included");
+  await page.keyboard.press("Escape");
+  await go(page, "Crop photo");
+  await go(page, "Reset");
+  await page.keyboard.press("Escape");
+  await go(page, "Add 2 pieces");
+  await expect(button(page, "Outfit saved")).toBeVisible();
+  await page.reload();
+  await go(page, "Saved outfits");
+  await expect(page.locator(".pair img")).toHaveCount(2);
+  const db = await stored(page);
+  expect(db.items.slice(0, 2).map((i) => i.category)).toEqual([
+    "Blouse",
+    "Skirt",
+  ]);
+  expect(db.items).toHaveLength(18);
+});
+
+test("catalogue asks per photo, sends only the crop and keeps editable local alternatives", async ({
+  page,
+}) => {
+  const sent = [];
+  let fixture;
+  await page.route("**/api/catalogue", async (route) => {
+    const req = route.request();
+    if (req.method() === "GET")
+      return route.fulfill({ json: { enabled: true } });
+    sent.push({
+      bytes: req.postDataBuffer(),
+      consent: req.headers()["x-endysa-consent"],
+    });
+    if (sent.length === 1)
+      return route.fulfill({ status: 502, json: { error: "unavailable" } });
+    return route.fulfill({
+      json: { pieces: [{ category: "Shirt", webp: fixture }] },
+    });
+  });
+  await page.goto("/");
+  fixture = await page.evaluate(async () => {
+    const img = new Image();
+    img.src = "/pieces/studio-2.webp";
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.width + 50;
+    canvas.height = img.height + 50;
+    canvas.getContext("2d").drawImage(img, 25, 25);
+    return canvas.toDataURL("image/webp", 0.95).split(",")[1];
+  });
+  await go(page, "Add item");
+  const pair = await page.evaluate(async () => {
+    const c = document.createElement("canvas");
+    c.width = 2400;
+    c.height = 1800;
+    for (const [i, src] of ["/street.webp", "/portrait.webp"].entries()) {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      c.getContext("2d").drawImage(img, i * 1200, 0, 1200, 1800);
+    }
+    return c.toDataURL("image/jpeg", 0.94).split(",")[1];
+  });
+  await upload(page, [
+    {
+      name: "friends.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.from(pair, "base64"),
+    },
+    {
+      name: "solo.webp",
+      mimeType: "image/webp",
+      buffer: await (await page.request.get("/street.webp")).body(),
+    },
+  ]);
+  await expect(button(page, "Apply crop")).toBeEnabled({ timeout: 45000 });
+  const frame = await page.locator(".cropBox").boundingBox();
+  await page.mouse.move(frame.x + frame.width, frame.y + frame.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2, {
+    steps: 4,
+  });
+  await page.mouse.up();
+  await go(page, "Apply crop");
+  const action = "Create catalogue pieces with AI";
+  await expect(button(page, action)).toBeVisible({ timeout: 40000 });
+  const dims = await page
+    .locator(".sourcePreview img")
+    .evaluate((img) => [img.naturalWidth, img.naturalHeight]);
+  expect(dims[1]).toBe(1280);
+  expect(Math.abs(dims[0] - 853)).toBeLessThan(6);
+  await go(page, action);
+  await go(page, "Keep local");
+  expect(sent).toHaveLength(0);
+  await go(page, action);
+  await go(page, "Send crop");
+  await expect(page.getByRole("alert")).toContainText("unavailable");
+  await expect(page.locator(".foundRow")).toHaveCount(4);
+  expect(sent[0].consent).toBe("this-photo");
+  expect(
+    await page.evaluate(async (b) => {
+      const img = new Image();
+      img.src = "data:image/jpeg;base64," + b;
+      await img.decode();
+      return [img.naturalWidth, img.naturalHeight];
+    }, sent[0].bytes.toString("base64")),
+  ).toEqual(dims);
+  await go(page, action);
+  await go(page, "Send crop");
+  await expect(
+    page.getByText("AI reconstruction", { exact: true }),
+  ).toBeVisible();
+  await page.locator(".foundRow .circle").first().tap();
+  await page.getByLabel("Item name").fill("Test shirt");
+  await go(page, "Refine cutout");
+  await go(page, "Apply cutout");
+  await go(page, "Done");
+  await go(page, "Show local cutouts");
+  await expect(page.locator(".foundRow")).toHaveCount(4);
+  await go(page, "Show catalogue");
+  await go(page, "Preview Test shirt");
+  await go(page, "Done");
+  await go(page, "Add 3 pieces and continue");
+  await expect(button(page, action)).toBeVisible({ timeout: 40000 });
+  await go(page, action);
+  await expect(button(page, "Send photo")).toBeVisible();
+  await go(page, "Keep local");
+  expect(sent).toHaveLength(2);
+  const db = await stored(page);
+  expect(db.items[0]).toMatchObject({
+    name: "Test shirt",
+    reconstructed: true,
+  });
+  expect(db.items[0].photo.startsWith("data:image/webp")).toBe(true);
 });

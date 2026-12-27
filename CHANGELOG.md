@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 — Outfit photos
+
+- Crop group photos at the original resolution. Tap a piece to inspect it before saving.
+- Recreate clothing hidden by a bag or hand. Choose whether to send each photo or crop to OpenAI.
+- Compare catalogue pieces with local cutouts. Saved reconstructions carry an AI label.
+- Keep incomplete purchases and failed imports from overwriting details. Improve mobile saving, editing and selection.
+- Enable catalogue reconstruction on the protected production address.
+
 ## 0.3.2 — Private hosting
 
 - Connect the private GitHub repository to Vercel. Require sign-in on the production address and branch previews.

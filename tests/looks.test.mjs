@@ -202,6 +202,14 @@ test("crop strips hidden RGB and rejects empty masks", () => {
   assert.equal(colorName(154, 183, 223), "Light blue");
 });
 
+test("shaded fabric keeps its hue without tinting neutral black clothes", () => {
+  assert.equal(colorName(23, 38, 37), "Teal");
+  assert.equal(colorName(30, 55, 49), "Teal");
+  assert.equal(colorName(28, 43, 30), "Green");
+  assert.equal(colorName(27, 26, 28), "Black");
+  assert.equal(colorName(33, 32, 35), "Black");
+});
+
 test("two sizable separated faces are flagged and tiny regions removed", () => {
   const map = new Uint8Array(64 * 64);
   for (let y = 2; y < 16; y++)
@@ -394,4 +402,31 @@ test("lower cuffs do not leave a white belt between garment cutouts", () => {
   assert.equal(elbowSleeves(top, "Blouse"), true);
   top.data.fill(0, 4 * width * 40);
   assert.equal(seamOverlap(top, bottom, 200, 400), 44);
+});
+
+test("a detected dress becomes one garment and a complete outfit without separates", () => {
+  const width = 100,
+    height = 180;
+  const map = new Uint8Array(width * height);
+  const data = new Uint8ClampedArray(width * height * 4).fill(255);
+  for (let y = 8; y < 150; y++) {
+    const radius = y < 30 ? 10 : 22;
+    map.fill(
+      y < 30 ? labels.face : labels.dress,
+      y * width + 50 - radius,
+      y * width + 50 + radius,
+    );
+  }
+  const found = suggest({
+    src: "",
+    labels: map,
+    photo: { width, height, data },
+  });
+  assert.deepEqual(
+    found.map((p) => p.category),
+    ["Dress"],
+  );
+  const look = assemble(found.map((p) => ({ ...dress, category: p.category })));
+  assert.equal(complete(look), true);
+  assert.deepEqual(ids(look), ["dress"]);
 });

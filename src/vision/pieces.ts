@@ -21,7 +21,12 @@ const pieces = [
   [L.hat, "Hat"],
 ] as const;
 
-export type PieceDraft = { item: Item; mask: Uint8Array; selected: boolean };
+export type PieceDraft = {
+  image?: Picture;
+  item: Item;
+  mask: Uint8Array;
+  selected: boolean;
+};
 
 export function colorName(r: number, g: number, b: number) {
   const max = Math.max(r, g, b),
@@ -29,7 +34,10 @@ export function colorName(r: number, g: number, b: number) {
     d = max - min;
   const light = (max + min) / 2;
   if (light < 72 && b - r >= 10 && b - g >= 7 && r - g < 5) return "Navy";
-  if ((light < 65 && d < 16) || (light < 40 && d < 20)) return "Black";
+  // A small channel spread can still represent saturated fabric in shade.
+  const saturated = d >= 12 && d >= max * 0.32;
+  if (!saturated && ((light < 65 && d < 16) || (light < 40 && d < 20)))
+    return "Black";
   if (light > 213 && d < 18) return "White";
   if (d < 11) return light > 150 ? "Gray" : light < 92 ? "Charcoal" : "Gray";
   const hue =

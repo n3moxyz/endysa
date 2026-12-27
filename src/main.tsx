@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   Plus,
@@ -53,7 +59,7 @@ import "./vision.css";
 type Page = "Fitting room" | "Wardrobe" | "Saved outfits";
 type Modal =
   | { kind: "edit"; item?: Item; row?: Slot; isolate?: boolean }
-  | { kind: "detail" | "delete"; item: Item }
+  | { kind: "detail"; item: Item }
   | { kind: "filters" | "options" | "expanded" | "portrait" | "scan" }
   | { kind: "unsave"; look: Look };
 const pages = ["Fitting room", "Wardrobe", "Saved outfits"] as const;
@@ -65,14 +71,17 @@ function Dialog({
   title,
   children,
   wide = false,
+  covered = false,
 }: {
   close: () => void;
   title: string;
   children: ReactNode;
   wide?: boolean;
+  covered?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Close while still attached so the browser restores the opener's focus.
+  useLayoutEffect(() => {
     const el = ref.current!;
     el.showModal();
     return () => el.close();
@@ -92,6 +101,7 @@ function Dialog({
             : ""
       }
       ref={ref}
+      aria-hidden={covered || undefined}
       onCancel={close}
       aria-label={title}
       onClick={(e) => {
@@ -250,6 +260,7 @@ function App({ data }: { data: Closet }) {
   const [db, setDb] = useState(data);
   const [page, setPage] = useState<Page>("Fitting room");
   const [modal, setModal] = useState<Modal | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [filter, setFilter] = useState(clear);
   const [portrait, setPortrait] = useState<Scene>();
   const [mirror, setMirror] = useState(false);
@@ -293,6 +304,7 @@ function App({ data }: { data: Closet }) {
   const studio = page === pages[0],
     library = page === pages[1];
   const items = db.items.filter((i) => !db.hideSamples || !i.sample);
+  const sampleOnly = items.length > 0 && items.every((i) => i.sample);
   const find = (id: string) => db.items.find((i) => i.id === id);
   const visible = items.filter((i) => matches(i, filter));
   const bySlot = (s: Slot) => items.filter((i) => slot(i.category) === s);
@@ -313,6 +325,7 @@ function App({ data }: { data: Closet }) {
   const look = visibleLook(chosen, items);
   const current = (s: Slot) => find(look[s] ?? "");
   const slots: Slot[] = look.dress ? ["dress"] : ["top", "bottom"];
+  const canChange = (s: Slot) => pool(s).some((i) => i.id !== look[s]);
   const accessories = (look.extras ?? []).map((id) => find(id)!);
   const rendering = useRender(
     portrait,
@@ -321,6 +334,7 @@ function App({ data }: { data: Closet }) {
   );
   const saved = db.looks.some((l) => same(l, look));
   function close() {
+    setDeleting(false);
     setModal(null);
     setFailure("");
   }
@@ -367,7 +381,6 @@ function App({ data }: { data: Closet }) {
       if (options.length)
         next[s] = options[Math.floor(Math.random() * options.length)].id;
     }
-    if (same(next, look)) toast("Clear filters to try more combinations.");
     choose(next);
   }
   async function toggle(l: Look) {
@@ -410,6 +423,13 @@ function App({ data }: { data: Closet }) {
       if (!prev) {
         choose(wear(look, item, next.items));
         navigate(pages[0]);
+      } else if (
+        prev.category !== item.category &&
+        ids(look).includes(item.id)
+      ) {
+        // Move the worn piece without toggling it off or keeping a second bag.
+        const extras = look.extras?.filter((id) => id !== item.id);
+        choose(wear({ ...look, extras }, item, next.items));
       }
       toast(prev ? "Changes saved" : "Added to your wardrobe");
     }
@@ -529,7 +549,7 @@ function App({ data }: { data: Closet }) {
             pieces={slots.map(current)}
             slots={slots}
             move={move}
-            disabled={(s) => !pool(s).some((i) => i.id !== look[s])}
+            disabled={(s) => !canChange(s)}
             fit={fit}
             setFit={setFit}
             isolate={(item) => setModal({ kind: "edit", item, isolate: true })}
@@ -542,7 +562,7 @@ function App({ data }: { data: Closet }) {
                 key={s}
                 row={s}
                 item={current(s)}
-                disabled={!pool(s).some((i) => i.id !== look[s])}
+                disabled={!canChange(s)}
                 move={(step) => move(s, step)}
                 open={() => {
                   const i = current(s);
@@ -568,7 +588,11 @@ function App({ data }: { data: Closet }) {
           </div>
         )}
         <div className="boardFoot">
-          <button className="shuffle" onClick={randomize}>
+          <button
+            className="shuffle"
+            disabled={!slots.some(canChange)}
+            onClick={randomize}
+          >
             <Shuffle /> Shuffle
           </button>
           <button
@@ -634,7 +658,8 @@ function App({ data }: { data: Closet }) {
             <div className="heading">
               <h1>{library ? "Wardrobe" : "My wardrobe"}</h1>
               <span>
-                {items.length} {items.length === 1 ? "item" : "items"}
+                {items.length} {sampleOnly ? "sample" : "item"}
+                {items.length === 1 ? "" : "s"}
               </span>
               <button
                 className="circle more"
@@ -804,6 +829,7 @@ function App({ data }: { data: Closet }) {
       {modal && (
         <Dialog
           key={modal.kind}
+          covered={deleting}
           wide={modal.kind === "expanded"}
           title={
             {
@@ -814,13 +840,12 @@ function App({ data }: { data: Closet }) {
               portrait: "Virtual mirror",
               scan: "Outfit photo",
               detail: "Item details",
-              delete: "Delete item?",
               unsave: "Remove saved outfit?",
             }[modal.kind]
           }
           close={close}
         >
-          {alerts}
+          {!deleting && alerts}
           {modal.kind === "expanded" && board(true)}
           {modal.kind === "portrait" && (
             <Portrait
@@ -837,10 +862,14 @@ function App({ data }: { data: Closet }) {
             <Editor
               isolate={modal.isolate}
               bottom={modal.row === "bottom"}
+              outfitFirst={!item && !modal.row}
               item={item}
               save={save}
               savePieces={savePieces}
-              remove={(i) => setModal({ kind: "delete", item: i })}
+              remove={() => {
+                setFailure("");
+                setDeleting(true);
+              }}
             />
           )}
           {modal.kind === "filters" && (
@@ -856,8 +885,9 @@ function App({ data }: { data: Closet }) {
           {modal.kind === "options" && (
             <>
               <p>
-                Photos, item details and saved outfits stay in this browser.
-                Clearing site data deletes them.
+                Your wardrobe is stored in this browser. Clearing site data
+                deletes it. Only catalogue reconstruction sends an outfit photo
+                to OpenAI, with your permission.
               </p>
               <p>
                 Start with the sample pieces or hide them to see only your own
@@ -886,6 +916,7 @@ function App({ data }: { data: Closet }) {
               <p>
                 {[
                   item.sample ? "Sample item" : "",
+                  item.reconstructed ? "AI reconstruction" : "",
                   item.category,
                   item.color,
                   item.brand,
@@ -915,22 +946,6 @@ function App({ data }: { data: Closet }) {
               </div>
             </>
           )}
-          {modal.kind === "delete" && item && (
-            <>
-              <p>
-                This removes {item.name} and any saved outfits containing it.
-              </p>
-              <div className="actions">
-                <button className="outline" onClick={close}>
-                  Cancel
-                </button>
-                <button className="solid" onClick={() => remove(item)}>
-                  <Trash2 />
-                  Delete item
-                </button>
-              </div>
-            </>
-          )}
           {modal.kind === "unsave" && (
             <>
               <p>The pieces will stay in your wardrobe.</p>
@@ -944,6 +959,21 @@ function App({ data }: { data: Closet }) {
               </div>
             </>
           )}
+        </Dialog>
+      )}
+      {deleting && item && (
+        <Dialog title="Delete item?" close={() => setDeleting(false)}>
+          {alerts}
+          <p>This removes {item.name} and any saved outfits containing it.</p>
+          <div className="actions">
+            <button className="outline" onClick={() => setDeleting(false)}>
+              Cancel
+            </button>
+            <button className="solid" onClick={() => remove(item)}>
+              <Trash2 />
+              Delete item
+            </button>
+          </div>
         </Dialog>
       )}
     </>

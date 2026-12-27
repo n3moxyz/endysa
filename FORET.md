@@ -10,7 +10,8 @@ Users can compare clothes before they enter a size or price. The flat lay works 
 - React and TypeScript render the fitting room, closet and saved outfits in src/main.tsx. Vite builds the client.
 - src/model.ts defines the categories, searchable fields, sample data and row navigation.
 - Each row keeps the filter used to select a garment. Changing the search updates only rows with matches.
-- src/editor.tsx coordinates photo and product input. src/crop.tsx sets the crop rectangle.
+- src/editor.tsx opens outfit photos first. Single item and Product link remain available. Adding to an empty row opens the single item form.
+- src/crop.tsx handles touch, mouse and keyboard input. src/crop-geometry.ts maps the selection to source pixels.
 - src/shop.ts loads two product photos at a time. It skips failed images and exact duplicates while preserving shop order.
 - src/photos.ts limits item photos to 1,000 pixels and temporary outfit photos to 1,280 pixels on the long side. It loads the HEIC decoder only when needed.
 - src/store.ts writes a single versioned IndexedDB record. A revision check protects against overwriting a newer tab.
@@ -18,6 +19,29 @@ Users can compare clothes before they enter a size or price. The flat lay works 
 - server.mjs serves built files, the import endpoint and optional model files. Vite shares the import and model handlers.
 
 ## Outfit photos
+
+Choosing a file starts a scan. When the model detects several faces, the crop tool opens automatically.
+Group detection can miss people. Crop photo also works during analysis and review.
+Drag an edge or corner to frame the person. The frame expands on release. Pinch to zoom and drag the photo to reposition it.
+Applying a crop starts a new scan. The original stays in memory for reframing until the user leaves that photo.
+In Review pieces, the name and thumbnail open a larger view. Only the selection controls change which pieces the wardrobe receives.
+
+For uploads, the crop frame maps back to the full file before resizing. This retains detail in group photos.
+The browser holds that file only while reviewing the current photo.
+
+### Optional catalogue reconstruction
+
+The private Node server and the protected Vercel production function load the catalogue key. The browser checks availability without sending an image.
+After consent, src/vision/catalogue.tsx encodes the current view as a fresh JPEG without the source metadata.
+catalogue.mjs asks GPT-5.4 mini to distinguish separates from a one-piece. Ambiguous groups stop before image editing.
+GPT-Image-2.5 Sunburst recreates each main garment separately on a transparent background. Hidden fabric is an estimate.
+Each server instance accepts one photo at a time and four attempts per ten minutes. This rate limit does not cap costs.
+A failure leaves local cutouts available. Switching versions reuses completed images. Each photo needs its own consent.
+The brush uses the generated pixels. Their coordinates cannot serve as mirror anchors in the original scene.
+Only saved items carry the optional reconstructed flag. Browser tests mock paid results and cannot measure visual fidelity.
+The [garment quality checks](docs/solutions/runtime-errors/hidden-garment-details.md) cover obscured fabric and dark colours.
+
+### Local scans
 
 The scanner in `src/vision` reads one photo at a time. A worker runs SCHP with ONNX Runtime WebAssembly.
 For single garments, the same worker runs the smaller U²-Net model to separate the item from its background.
@@ -74,5 +98,16 @@ Only new wardrobes start with the tailored collection. The original image paths 
 Keep the original IndexedDB name on the private preview. Browser storage belongs to each origin.
 The Vercel build prepares the scanner and mirror from pinned sources. Only converted mirror shards and the index enter dist.
 The Vercel function in api/import.mjs shares the local URL checks. Its request body can arrive as parsed JSON.
+The function in api/catalogue.mjs only enables paid edits on endysa.vercel.app in production.
+It accepts a JPEG of up to 3 MB. Transparent WebP limits the combined response size for two garments.
+Keep the production secret out of preview environments. A domain change also requires updating the catalogue host check.
 Vercel builds the private GitHub repository on each push to main. The production address hosts the private preview.
 Require Vercel Authentication for all deployments. The app has no accounts of its own.
+
+## Editing and recovery
+
+- A new shop link starts a separate purchase. [Import recovery](docs/solutions/runtime-errors/shop-import-replacement.md) covers failed links and direct images.
+- Keep the item editor mounted under the delete confirmation. Cancel and Escape return to the draft.
+- Keep the original piece and its mask until the user accepts a cutout edit. Cancel restores both.
+- When a worn piece changes category, apply the same replacement rule as the fitting room. A look can have only one accessory per category.
+- Shuffle needs an alternative in at least one active row. A closet with one possible outfit has none.

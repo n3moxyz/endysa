@@ -36,6 +36,17 @@ If the scan misses a piece, choose **Cut out another piece**. You can also cut o
 When a shop photo shows someone wearing your purchase, use **Find pieces** and pick the garment.
 Endysa keeps the shop details when you apply the cutout.
 
+### Recreate hidden fabric
+
+On a configured private preview, tap **Create catalogue pieces with AI** after the local scan.
+Check the photo first. Crop out other people before you tap **Send crop** or **Send photo**.
+OpenAI receives the image you see, including visible faces. Each photo requires a separate decision. API charges apply.
+Choose **Keep local** to continue without sending anything.
+
+Compare the catalogue pieces with the local cutouts. Check the shape, colour and details before saving.
+OpenAI estimates hidden fabric and may change visible details. Accessories still use local cutouts.
+You can switch between versions without paying again during review. Saved reconstructions carry an AI label.
+
 ## Try the virtual mirror
 
 1. Choose **Virtual mirror**. Select a full-length photo facing the camera, with your arms slightly apart.
@@ -63,7 +74,8 @@ This preview stores the closet and saved outfits in this browser's IndexedDB for
 Other browsers and devices have separate closets. Clearing site data or leaving private browsing can erase your work.
 Use sample items for testing. This version has no backup or account sync.
 
-Personal photos stay in the browser. Endysa keeps a mirror photo in this tab until you remove it or reload.
+Local scans and mirror previews run in this browser. Endysa keeps a mirror photo in this tab until you remove it or reload.
+Only catalogue reconstruction sends a photo through the private server to OpenAI. The server keeps no copy on disk.
 Saving an outfit saves the item choices. It does not save a mirror portrait or a rendered photo.
 The outfit scanner saves only selected cutouts. Check their edges before saving.
 The regular **Photo** editor saves the image you approve, including its background unless you remove it.
@@ -84,11 +96,14 @@ Run `npm test`, `npm run build` and `npm run test:browser` to verify. The browse
 After preparing the detailed model, use `npm run test:mirror` on a compatible computer for a full GPU test with fictional photos.
 Use `npm start` to serve the build on loopback port 5299.
 Keep the preview private. It has no application login.
+For optional catalogue reconstruction, configure `OPENAI_API_KEY` in the ignored `.env.local` and restart `npm start`.
+Vite and branch previews use local scanning only.
 See [third-party notices](THIRD_PARTY.md) for the model sources and licenses.
 
 ## Hosted preview
 
 Open [Endysa](https://endysa.vercel.app) with your authorized Vercel account.
 Vercel deploys updates from the main branch. Keep Vercel Authentication on for every deployment, including the production address.
-The build fetches the pinned models. Personal photos and wardrobe data stay in the browser.
+Store `OPENAI_API_KEY` as a Vercel production secret. The catalogue function accepts requests only on `endysa.vercel.app`.
+Local scans and wardrobe storage stay in the browser. Only confirmed catalogue requests send the displayed image through Vercel to OpenAI.
 Use the same preview URL each time. A new hostname has a separate wardrobe, even on the same device.

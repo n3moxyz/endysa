@@ -40,6 +40,7 @@ export type Item = {
   photo: string;
   sample?: boolean;
   cutout?: boolean;
+  reconstructed?: boolean;
 };
 export type Look = {
   top: string;

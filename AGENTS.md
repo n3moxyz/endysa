@@ -15,7 +15,10 @@ Use Tailscale Serve for private previews. Preserve the existing address so brows
 
 - Read DESIGN.md and FORET.md before UI work.
 - Keep each row independent. Verify white tops with skirts on desktop and touch.
-- Keep personal photos in the browser. Use only fictional sample data in git.
+- Keep scans local by default. Only send the displayed photo or crop to OpenAI after consent for that photo.
+- Use fictional samples for paid tests. Keep local credentials in the ignored .env.local file.
+- On Vercel, keep OPENAI_API_KEY a production-only secret. Require Vercel Authentication on all deployments.
+- Use only fictional sample data in git.
 - Leave all model weights out of git. Pin each download and verify its checksum.
 - Test actual file inputs. The two example buttons use stored predictions.
 - Run `npm run test:mirror` on a compatible computer after renderer changes. Check the face and cancellation.

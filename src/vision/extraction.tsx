@@ -1,19 +1,28 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Check,
   ChevronLeft,
   Crop as CropIcon,
   Pencil,
+  Maximize2,
   Plus,
 } from "lucide-react";
 import { assemble, complete, ids, slot, type Item } from "../model";
 import { localPhoto } from "../photos";
 import { Crop } from "../crop";
+import type { Box } from "../crop-geometry";
+import { PhotoPreview } from "./preview";
 import { ItemFields } from "../fields";
 import { Brush, makePhoto } from "./brush";
 import { bounds, type Scene } from "./labels";
 import { measure } from "./fit";
-import { analyze, isolateItem, sample, readPhoto } from "./scan";
+import {
+  analyze,
+  GroupPhotoError,
+  isolateItem,
+  sample,
+  readPhoto,
+} from "./scan";
 import {
   dominantColor,
   newItem,
@@ -21,6 +30,7 @@ import {
   titleFor,
   type PieceDraft,
 } from "./pieces";
+import { useCatalogue } from "./catalogue";
 import { PhotoInput, Progress, nextPhoto } from "./input";
 
 export type SavePieces = (
@@ -30,6 +40,7 @@ export type SavePieces = (
   more?: boolean,
 ) => Promise<boolean>;
 type Props = {
+  tabs?: ReactNode;
   initial?: string;
   single?: boolean;
   existing?: Scene;
@@ -46,6 +57,7 @@ function extract(scene: Scene, product?: Item["category"]) {
 }
 
 export function Extraction({
+  tabs,
   initial,
   existing,
   back,
@@ -59,9 +71,14 @@ export function Extraction({
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
   const [pieces, setPieces] = useState<PieceDraft[]>([]);
-  const [editing, edit] = useState<number | null>(null);
+  const [editing, edit] = useState<{
+    index: number;
+    original?: PieceDraft;
+  } | null>(null);
   const [brushing, brush] = useState<number | null>(null);
   const [cropping, crop] = useState(false);
+  const [original, setOriginal] = useState<{ src: string; box: Box }>();
+  const [preview, setPreview] = useState<number | null>(null);
   const [record, setRecord] = useState(true);
   const [mirror, setMirror] = useState(false);
   const [saving, busy] = useState(false);
@@ -69,6 +86,18 @@ export function Extraction({
   const [total, setTotal] = useState(1);
   const [skipped, setSkipped] = useState("");
   const [chosen, pick] = useState(0);
+  const file = useRef<File | undefined>(undefined);
+  const [group, setGroup] = useState(false);
+  const catalogue = useCatalogue({
+    source: one || single || group || initial ? "" : source,
+    attempt,
+    pieces,
+    cropped: !!original,
+    update: (next) => {
+      setPieces(next);
+      setError("");
+    },
+  });
   const root = useRef<HTMLDivElement>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -77,6 +106,7 @@ export function Extraction({
     setScene(undefined);
     setPieces([]);
     setMirror(false);
+    setGroup(false);
     const controller = (pending.current = new AbortController());
     const { signal } = controller;
     async function load() {
@@ -127,8 +157,13 @@ export function Extraction({
               ),
         );
       } catch (e) {
-        if (!signal.aborted)
+        if (!signal.aborted) {
+          if (e instanceof GroupPhotoError) {
+            setGroup(true);
+            crop(true);
+          }
           setError(e instanceof Error ? e.message : "Try another photo.");
+        }
       } finally {
         if (!signal.aborted) setStatus("");
       }
@@ -144,6 +179,8 @@ export function Extraction({
     pending.current?.abort();
     setStatus("");
     setSource("");
+    file.current = undefined;
+    setOriginal(undefined);
     setError("");
     setScene(undefined);
     setPieces([]);
@@ -166,8 +203,15 @@ export function Extraction({
   async function advance() {
     busy(true);
     try {
-      const { original, remaining, skipped } = await nextPhoto(queue);
+      const {
+        original,
+        remaining,
+        skipped,
+        file: next,
+      } = await nextPhoto(queue);
+      file.current = next;
       setRemaining(remaining, skipped);
+      setOriginal(undefined);
       setSource(original);
       setStatus("Preparing photo…");
       retry((n) => n + 1);
@@ -193,6 +237,15 @@ export function Extraction({
       setError("Try another photo.");
     }
   }
+  function toggle(index: number) {
+    if (one) pick(index);
+    else
+      setPieces(
+        pieces.map((p, i) =>
+          i === index ? { ...p, selected: !p.selected } : p,
+        ),
+      );
+  }
   const included = pieces
     .filter((p, i) => (one ? i === chosen : p.selected))
     .map((p) => p.item);
@@ -214,7 +267,7 @@ export function Extraction({
               ...scene.origins,
               ...Object.fromEntries(
                 pieces
-                  .filter((p) => p.selected)
+                  .filter((p) => p.selected && !p.image)
                   .map((p) => [
                     p.item.id,
                     bounds(p.mask, scene.photo.width, 12)!,
@@ -242,27 +295,43 @@ export function Extraction({
   if (cropping)
     return (
       <Crop
-        src={source}
-        cancel={() => crop(false)}
-        apply={(blob) => {
+        src={original?.src ?? source}
+        initial={original?.box}
+        person={!single}
+        cancel={() => {
           crop(false);
-          void localPhoto(blob)
+          if (status) retry((i) => i + 1);
+        }}
+        apply={(blob, box, region) => {
+          void localPhoto(
+            file.current ?? blob,
+            false,
+            file.current ? region : undefined,
+          )
             .then((photo) => {
+              setOriginal({ src: original?.src ?? source, box });
+              setStatus("Finding pieces…");
+              setError("");
+              setPieces([]);
               setSource(photo.original);
               retry((i) => i + 1);
+              crop(false);
             })
-            .catch(() => setError("Try a larger crop."));
+            .catch(() => {
+              setStatus("");
+              setError("Try a larger crop.");
+              crop(false);
+            });
         }}
       />
     );
-  if (brushing !== null && scene) {
+  if (brushing !== null && (scene || pieces[brushing]?.image)) {
     const part = pieces[brushing];
+    const picture = part?.image ?? scene!.photo;
     return (
       <Brush
-        photo={scene.photo}
-        original={
-          part?.mask ?? new Uint8Array(scene.photo.width * scene.photo.height)
-        }
+        photo={picture}
+        original={part?.mask ?? new Uint8Array(picture.width * picture.height)}
         manual={!part}
         cancel={() => brush(null)}
         apply={(mask, photo) => {
@@ -276,14 +345,14 @@ export function Extraction({
           else {
             const item = newItem(
               one?.item.category ?? "Blouse",
-              dominantColor(scene.photo, mask),
+              dominantColor(picture, mask),
             );
             setPieces([
               ...pieces,
               { item: { ...item, photo }, mask, selected: true },
             ]);
             pick(brushing);
-            if (!one) edit(brushing);
+            if (!one) edit({ index: brushing });
           }
           brush(null);
         }}
@@ -291,7 +360,8 @@ export function Extraction({
     );
   }
   if (editing !== null) {
-    const { item } = pieces[editing];
+    const { index, original } = editing;
+    const { item } = pieces[index];
     return (
       <div ref={root}>
         <form
@@ -302,11 +372,19 @@ export function Extraction({
         >
           <div className="entry">
             <div className="cutoutPreview">
-              <img alt="Cutout preview" src={item.photo} />
+              <button
+                type="button"
+                className="sourcePreview"
+                aria-label="Enlarge cutout"
+                onClick={() => setPreview(index)}
+              >
+                <img alt="Cutout preview" src={item.photo} />
+                <Maximize2 />
+              </button>
               <button
                 type="button"
                 className="outline"
-                onClick={() => brush(editing)}
+                onClick={() => brush(index)}
               >
                 Refine cutout
               </button>
@@ -322,12 +400,26 @@ export function Extraction({
                     next.name = titleFor(next.category, next.color);
                   setPieces(
                     pieces.map((p, i) =>
-                      i === editing ? { ...p, item: next } : p,
+                      i === index ? { ...p, item: next } : p,
                     ),
                   );
                 }}
               />
               <div className="actions">
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => {
+                    setPieces(
+                      original
+                        ? pieces.map((p, i) => (i === index ? original : p))
+                        : pieces.filter((_, i) => i !== index),
+                    );
+                    edit(null);
+                  }}
+                >
+                  Cancel
+                </button>
                 <button className="solid" disabled={!item.name.trim()}>
                   Done
                 </button>
@@ -335,63 +427,104 @@ export function Extraction({
             </div>
           </div>
         </form>
+        {preview !== null && (
+          <PhotoPreview
+            index={-1}
+            title={item.name || "Cutout"}
+            source={item.photo}
+            pieces={[]}
+            change={setPreview}
+            toggle={toggle}
+          />
+        )}
       </div>
     );
   }
   return (
-    <div ref={root} className="extraction">
-      <button className="back" onClick={back} disabled={saving}>
-        <ChevronLeft />
-        {total > 1
-          ? "Photo " + (total - queue.length) + " of " + total
-          : existing
-            ? "Back to mirror"
-            : one
-              ? "Back to item"
-              : "Back to add item"}
-      </button>
+    <div ref={root} className={source ? "extraction" : "outfitStart"}>
+      {!source ? (
+        tabs
+      ) : (
+        <button
+          className="back"
+          onClick={initial || existing ? back : replace}
+          disabled={saving || catalogue.waiting}
+        >
+          <ChevronLeft />
+          {total > 1
+            ? "Photo " + (total - queue.length) + " of " + total
+            : existing
+              ? "Back to mirror"
+              : one
+                ? "Back to item"
+                : "Back to add item"}
+        </button>
+      )}
       {skipped && <p role="alert">{skipped}</p>}
       <div className="entry">
-        <div className="scanPhoto">
-          <img
-            src={source || sample}
-            alt={
-              source
-                ? "Outfit photo"
-                : "Example outfit with a light blue blouse and navy skirt"
-            }
-          />
-          {source && !status && (
+        <div
+          className={
+            "scanPhoto" +
+            (original ? " cropped" : "") +
+            (status ? " scanning" : "")
+          }
+        >
+          {source ? (
+            <button
+              className="sourcePreview"
+              aria-label="Enlarge outfit photo"
+              disabled={saving}
+              onClick={() => setPreview(-1)}
+            >
+              <img src={source} alt="Outfit photo" />
+              <Maximize2 />
+            </button>
+          ) : (
+            <img
+              src={sample}
+              alt="Example outfit with a light blue blouse and navy skirt"
+            />
+          )}
+          {source && (
             <div className="cropTools">
-              <button onClick={() => crop(true)}>
+              <button
+                disabled={saving || !!catalogue.panel}
+                onClick={() => {
+                  pending.current?.abort();
+                  crop(true);
+                }}
+              >
                 <CropIcon />
                 Crop photo
               </button>
-              {queue.length ? (
-                <button disabled={saving} onClick={advance}>
-                  Skip photo
-                </button>
-              ) : (
-                !existing && (
-                  <button onClick={replace}>
-                    {initial ? "Change source" : "Change photo"}
+              {!status &&
+                !catalogue.panel &&
+                (queue.length ? (
+                  <button disabled={saving} onClick={advance}>
+                    Skip photo
                   </button>
-                )
-              )}
+                ) : (
+                  !existing && (
+                    <button disabled={saving} onClick={replace}>
+                      {initial ? "Change source" : "Change photo"}
+                    </button>
+                  )
+                ))}
             </div>
           )}
         </div>
         <div className="review">
           {!source ? (
             <div className="intro">
-              <h3>From an outfit photo</h3>
+              <h3>What you wore</h3>
               <p>
-                Choose one or more photos of outfits you wore. Review each photo
-                and save the pieces you want.
+                Choose an outfit photo. Endysa finds the pieces automatically.
+                You decide which ones to keep.
               </p>
               <PhotoInput
                 choose={setSource}
-                queue={(files, skipped) => {
+                queue={(files, skipped, current) => {
+                  file.current = current;
                   setRemaining(files, skipped);
                   setTotal(files.length + skipped + 1);
                 }}
@@ -400,16 +533,19 @@ export function Extraction({
                 Try the example photo
               </button>
               <small>
-                Use a clear photo of one person. The first scan downloads about
-                84 MB. Photos stay in this browser.
+                Crop group photos around one person. The first local scan
+                downloads about 84 MB. Sharing with OpenAI is optional.
               </small>
             </div>
           ) : status ? (
             <Progress status={status} cancel={replace} single={single} />
-          ) : error ? (
+          ) : catalogue.panel ? (
+            catalogue.panel
+          ) : error || !pieces.length ? (
             <div className="intro">
               <h3>Check the photo</h3>
-              <p role="alert">{error}</p>
+              <p role="alert">{error || "No local cutouts found."}</p>
+              {catalogue.controls}
               <div className="actions">
                 <button className="outline" onClick={() => retry((i) => i + 1)}>
                   Try again
@@ -419,7 +555,7 @@ export function Extraction({
                 </button>
               </div>
             </div>
-          ) : pieces.length > 0 ? (
+          ) : (
             <fieldset disabled={saving}>
               <h3>
                 {one
@@ -433,32 +569,40 @@ export function Extraction({
                   ? pieces.length === 1
                     ? "Check the edges. Use the pencil to refine the cutout."
                     : "Choose the piece that belongs to this item."
-                  : "Select what to keep. Edit to refine the cutout or add details."}
+                  : catalogue.active
+                    ? "Check the recreated clothes closely. Hidden details are estimates."
+                    : "Tap a piece to see it up close. Check the ones to keep."}
               </p>
+              {catalogue.controls}
               <div className="found">
                 {pieces.map(({ item, selected }, i) => {
                   const active = one ? chosen === i : selected;
                   return (
                     <div className="foundRow" key={item.id}>
                       <button
-                        className="choosePiece"
+                        className="togglePiece"
                         aria-pressed={active}
                         aria-label={"Select " + item.name}
-                        onClick={() =>
-                          one
-                            ? pick(i)
-                            : setPieces(
-                                pieces.map((p, j) =>
-                                  j === i ? { ...p, selected: !p.selected } : p,
-                                ),
-                              )
-                        }
+                        onClick={() => toggle(i)}
                       >
                         <span className="pick">{active && <Check />}</span>
+                      </button>
+                      <button
+                        className="choosePiece"
+                        aria-label={"Preview " + item.name}
+                        onClick={() => setPreview(i)}
+                      >
                         <span className="foundImage">
-                          <img src={item.photo} alt="" />
+                          <img src={item.photo} alt={item.name} />
                         </span>
-                        <span>{item.name}</span>
+                        <span>
+                          {item.name}
+                          {item.reconstructed && (
+                            <small className="generated">
+                              AI reconstruction
+                            </small>
+                          )}
+                        </span>
                       </button>
                       <button
                         className="circle"
@@ -467,7 +611,7 @@ export function Extraction({
                           if (one) {
                             pick(i);
                             brush(i);
-                          } else edit(i);
+                          } else edit({ index: i, original: pieces[i] });
                         }}
                       >
                         <Pencil />
@@ -517,11 +661,23 @@ export function Extraction({
               <small>
                 Only the selected cutouts are saved. The original photo stays
                 out of your wardrobe.
+                {mirror &&
+                  " The quick mirror layers clothes over this photo. Original clothes and accessories may still show."}
               </small>
             </fieldset>
-          ) : null}
+          )}
         </div>
       </div>
+      {preview !== null && (
+        <PhotoPreview
+          index={preview}
+          source={source}
+          pieces={pieces}
+          chosen={one ? chosen : undefined}
+          change={setPreview}
+          toggle={toggle}
+        />
+      )}
     </div>
   );
 }

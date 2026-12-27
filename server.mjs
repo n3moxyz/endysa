@@ -4,6 +4,13 @@ import { pipeline } from "node:stream/promises";
 import { extname } from "node:path";
 import { importProduct } from "./import.mjs";
 import { serveMirror } from "./mirror-files.mjs";
+import { catalogue } from "./catalogue.mjs";
+try {
+  process.loadEnvFile(new URL(".env.local", import.meta.url));
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
+const serveCatalogue = catalogue(process.env.OPENAI_API_KEY);
 const types = {
   ".js": "text/javascript",
   ".mjs": "text/javascript",
@@ -23,6 +30,7 @@ createServer(async (req, res) => {
     "Content-Security-Policy",
     "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
   );
+  if (req.url === "/api/catalogue") return serveCatalogue(req, res);
   if (req.url === "/api/import") return importProduct(req, res);
   if (req.url?.startsWith("/mirror-")) return serveMirror(req, res);
   try {

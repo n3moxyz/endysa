@@ -2,9 +2,11 @@ import { categories, type Category, type Item } from "./model";
 export function ItemFields({
   entry,
   setEntry,
+  onCategoryChosen,
 }: {
   entry: Item;
   setEntry: (i: Item) => void;
+  onCategoryChosen?: () => void;
 }) {
   return (
     <div className="fields">
@@ -12,7 +14,7 @@ export function ItemFields({
         Item name
         <input
           maxLength={100}
-          placeholder="Cotton blouse"
+          placeholder="Name this piece"
           value={entry.name}
           onChange={(e) => setEntry({ ...entry, name: e.target.value })}
         />
@@ -20,11 +22,18 @@ export function ItemFields({
       <label>
         Category
         <select
-          value={entry.category}
-          onChange={(e) =>
-            setEntry({ ...entry, category: e.target.value as Category })
-          }
+          required
+          value={onCategoryChosen ? "" : entry.category}
+          onChange={(e) => {
+            onCategoryChosen?.();
+            setEntry({ ...entry, category: e.target.value as Category });
+          }}
         >
+          {onCategoryChosen && (
+            <option value="" disabled>
+              Choose…
+            </option>
+          )}
           {categories.map((c) => (
             <option key={c}>{c}</option>
           ))}

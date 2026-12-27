@@ -1,3 +1,4 @@
+import type { Box } from "./crop-geometry";
 // Only erase near-uniform light pixels connected to an outer edge.
 export function cutout(p: Uint8ClampedArray, w: number, h: number) {
   const seen = new Uint8Array(w * h),
@@ -44,7 +45,7 @@ export function cutout(p: Uint8ClampedArray, w: number, h: number) {
     throw Error("Try keeping the original background.");
   return { left, top, width: right - left + 1, height: bottom - top + 1 };
 }
-export async function localPhoto(blob: Blob, forItem = false) {
+export async function localPhoto(blob: Blob, forItem = false, region?: Box) {
   const limit = forItem ? 1000 : 1280;
   if (blob.size > 20 * 1024 * 1024) throw Error("Choose an image under 20 MB.");
   if (blob.type.includes("svg"))
@@ -70,11 +71,15 @@ export async function localPhoto(blob: Blob, forItem = false) {
     URL.revokeObjectURL(url);
   }
   const canvas = document.createElement("canvas");
-  const k = Math.min(1, limit / Math.max(image.width, image.height));
-  const w = (canvas.width = Math.max(1, Math.round(image.width * k))),
-    h = (canvas.height = Math.max(1, Math.round(image.height * k)));
+  // Crop from the original file before bounding the scan resolution.
+  const { x, y, width, height } = region ?? { x: 0, y: 0, width: 1, height: 1 };
+  const sw = width * image.width,
+    sh = height * image.height;
+  const k = Math.min(1, limit / Math.max(sw, sh));
+  const w = (canvas.width = Math.max(1, Math.round(sw * k))),
+    h = (canvas.height = Math.max(1, Math.round(sh * k)));
   const ctx = canvas.getContext("2d")!;
-  ctx.drawImage(image, 0, 0, w, h);
+  ctx.drawImage(image, x * image.width, y * image.height, sw, sh, 0, 0, w, h);
   if ("close" in image) image.close();
   // Portraits and outfit sources are transient. Avoid lossy recompression of
   // the face before analysis, comparison or a downloadable mirror preview.

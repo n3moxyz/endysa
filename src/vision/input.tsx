@@ -7,7 +7,12 @@ export async function nextPhoto(files: File[]) {
   for (let i = 0; i < files.length; i++) {
     try {
       const { original } = await localPhoto(files[i]);
-      return { original, remaining: files.slice(i + 1), skipped: i };
+      return {
+        original,
+        file: files[i],
+        remaining: files.slice(i + 1),
+        skipped: i,
+      };
     } catch (err) {
       if (files.length === 1) throw err;
     }
@@ -21,7 +26,7 @@ export function PhotoInput({
 }: {
   choose: (src: string) => void;
   label?: string;
-  queue?: (files: File[], skipped: number) => void;
+  queue?: (files: File[], skipped: number, file: File) => void;
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,8 +37,8 @@ export function PhotoInput({
     setError("");
     setBusy(true);
     try {
-      const { original, remaining, skipped } = await nextPhoto(files);
-      queue?.(remaining, skipped);
+      const { original, remaining, skipped, file } = await nextPhoto(files);
+      queue?.(remaining, skipped, file);
       choose(original);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Choose another photo.");

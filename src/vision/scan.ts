@@ -125,6 +125,8 @@ export async function isolateItem(
     outline[i] = Math.min(result[4 * i + 3], photo.data[4 * i + 3]);
   return outline;
 }
+export class GroupPhotoError extends Error {}
+
 export async function analyze(
   src: string,
   signal: AbortSignal,
@@ -156,7 +158,7 @@ export async function analyze(
   }
   signal.throwIfAborted();
   if (clean(map, resolution) > 1)
-    throw Error(
+    throw new GroupPhotoError(
       "More than one person is visible. Crop the photo around one person and try again.",
     );
   const scene = { src, photo, labels: refine(map, photo) };
