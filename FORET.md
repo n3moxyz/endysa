@@ -101,7 +101,7 @@ The Vercel function in api/import.mjs shares the local URL checks. Its request b
 The function in api/catalogue.mjs only enables paid edits on endysa.vercel.app in production.
 It accepts a JPEG of up to 3 MB. Transparent WebP limits the combined response size for two garments.
 Keep the production secret out of preview environments. A domain change also requires updating the catalogue host check.
-Vercel builds the private GitHub repository on each push to main. The production address hosts the private preview.
+Vercel builds the GitHub repository on each push to main. The production address hosts the private preview.
 Require Vercel Authentication for all deployments. The app has no accounts of its own.
 
 ## Editing and recovery

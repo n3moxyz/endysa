@@ -107,3 +107,8 @@ Vercel deploys updates from the main branch. Keep Vercel Authentication on for e
 Store `OPENAI_API_KEY` as a Vercel production secret. The catalogue function accepts requests only on `endysa.vercel.app`.
 Local scans and wardrobe storage stay in the browser. Only confirmed catalogue requests send the displayed image through Vercel to OpenAI.
 Use the same preview URL each time. A new hostname has a separate wardrobe, even on the same device.
+
+## License
+
+Copyright 2026 n3moxyz. Licensed under the [Apache License 2.0](LICENSE).
+Third-party code and models keep their own terms. See [the notices](THIRD_PARTY.md).
