@@ -111,3 +111,11 @@ Require Vercel Authentication for all deployments. The app has no accounts of it
 - Keep the original piece and its mask until the user accepts a cutout edit. Cancel restores both.
 - When a worn piece changes category, apply the same replacement rule as the fitting room. A look can have only one accessory per category.
 - Shuffle needs an alternative in at least one active row. A closet with one possible outfit has none.
+
+## Continuous integration
+
+GitHub runs the Checks job on standard hosted Linux for pull requests to main and pushes to main.
+It installs the locked dependencies and runs the unit tests, production build and Chrome touch journeys.
+The build verifies the two photo models. The browser suite uses a local catalogue stub with no API key.
+The optional mirror renderer still needs its separate test on compatible hardware.
+The workflow has read-only repository access. It never publishes a site.
