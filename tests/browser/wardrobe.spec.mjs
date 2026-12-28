@@ -665,8 +665,15 @@ test("a group photo opens crop, zooms to one person and saves only the inspected
   await expect
     .poll(async () => (await frame.boundingBox()).height)
     .toBeGreaterThan(start.height * 1.7);
-  await go(page, "Apply crop");
-  await expect(button(page, "Apply crop")).toBeHidden();
+  await session.detach();
+  // The left half of the 1200 × 900 photo contains one person.
+  const selection = await frame.boundingBox();
+  expect(selection.width / selection.height).toBeCloseTo(2 / 3, 2);
+  const apply = button(page, "Apply crop");
+  await apply.scrollIntoViewIfNeeded();
+  await expect(apply).toBeInViewport({ ratio: 0.96 });
+  await apply.tap();
+  await expect(apply).toBeHidden();
   await expect(page.locator(".foundRow")).toHaveCount(4, { timeout: 45000 });
   await go(page, "Enlarge outfit photo");
   const large = page.locator(".photoPreview img");
