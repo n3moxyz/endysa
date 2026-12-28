@@ -661,11 +661,18 @@ test("a group photo opens crop, zooms to one person and saves only the inspected
   await expect(zoom).toHaveValue("1");
   await touch("touchStart", start.x + start.width);
   await touch("touchMove", x);
+  // Hold the handle still before lifting. Releasing it mid-drag can turn
+  // the next tap into a fling cancellation in headless Linux Chrome.
+  await page.waitForTimeout(150);
   await touch("touchEnd");
   await expect
     .poll(async () => (await frame.boundingBox()).height)
     .toBeGreaterThan(start.height * 1.7);
+  await session.detach();
+  const selection = await frame.boundingBox();
+  expect(selection.width / selection.height).toBeCloseTo(2 / 3, 2);
   await go(page, "Apply crop");
+  await expect(button(page, "Apply crop")).toBeHidden();
   await expect(page.locator(".foundRow")).toHaveCount(4, { timeout: 45000 });
   await go(page, "Enlarge outfit photo");
   const large = page.locator(".photoPreview img");
