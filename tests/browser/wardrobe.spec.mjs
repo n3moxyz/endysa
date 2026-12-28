@@ -659,8 +659,12 @@ test("a group photo opens crop, zooms to one person and saves only the inspected
     .toBeGreaterThan(1.3);
   await go(page, "Reset");
   await expect(zoom).toHaveValue("1");
+  // Move the crop handle across rendered frames, as a finger would.
   await touch("touchStart", start.x + start.width);
-  await touch("touchMove", x);
+  for (let step = 1; step <= 8; step++) {
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await touch("touchMove", x + (start.width / 2) * (1 - step / 8));
+  }
   await touch("touchEnd");
   await expect
     .poll(async () => (await frame.boundingBox()).height)
@@ -672,7 +676,20 @@ test("a group photo opens crop, zooms to one person and saves only the inspected
   const apply = button(page, "Apply crop");
   await apply.scrollIntoViewIfNeeded();
   await expect(apply).toBeInViewport({ ratio: 0.96 });
+  const activation = await apply.evaluateHandle((button) => {
+    const events = [];
+    for (const event of ["pointerdown", "pointerup", "pointercancel", "click"]) {
+      button.addEventListener(event, () => events.push(event), { once: true });
+    }
+    return { button, events };
+  });
   await apply.tap();
+  await expect
+    .poll(() => activation.evaluate(({ events }) => events))
+    .toContain("click");
+  await expect
+    .poll(() => activation.evaluate(({ button }) => button.isConnected))
+    .toBe(false);
   await expect(apply).toBeHidden();
   await expect(page.locator(".foundRow")).toHaveCount(4, { timeout: 45000 });
   await go(page, "Enlarge outfit photo");
